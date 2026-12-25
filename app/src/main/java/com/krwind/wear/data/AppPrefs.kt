@@ -1,0 +1,129 @@
+package com.krwind.wear.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * 설정 · 즐겨찾기 · 종목별 PB 를 SharedPreferences 에 저장한다.
+ * (미니앱의 localStorage 설정 항목을 워치용으로 옮긴 것)
+ */
+class AppPrefs(context: Context) {
+
+    private val sp: SharedPreferences =
+        context.applicationContext.getSharedPreferences("krwind_settings", Context.MODE_PRIVATE)
+
+    /** 기록 화면 스타일: classic / bigspeed / pro */
+    var faceStyle: String
+        get() = sp.getString(KEY_FACE, "classic") ?: "classic"
+        set(value) {
+            sp.edit().putString(KEY_FACE, value).apply()
+        }
+
+    /** 속도 단위: kmh / kts (거리도 km / NM 로 함께 바뀐다) */
+    var unit: String
+        get() = sp.getString(KEY_UNIT, "kmh") ?: "kmh"
+        set(value) {
+            sp.edit().putString(KEY_UNIT, value).apply()
+        }
+
+    /** 심박 센서 — 기본 OFF (배터리 절약) */
+    var hrOn: Boolean
+        get() = sp.getBoolean(KEY_HR_ON, false)
+        set(value) {
+            sp.edit().putBoolean(KEY_HR_ON, value).apply()
+        }
+
+    /** 최고 속도 · PB 진동 알림 */
+    var buzzOn: Boolean
+        get() = sp.getBoolean(KEY_BUZZ_ON, true)
+        set(value) {
+            sp.edit().putBoolean(KEY_BUZZ_ON, value).apply()
+        }
+
+    /** 진동 세기 (진폭 1..255) */
+    var buzzStrength: Int
+        get() = sp.getInt(KEY_BUZZ_AMP, 180).coerceIn(1, 255)
+        set(value) {
+            sp.edit().putInt(KEY_BUZZ_AMP, value.coerceIn(1, 255)).apply()
+        }
+
+    /** 진동 1회 길이 (200..1000 ms) */
+    var buzzDurationMs: Int
+        get() = sp.getInt(KEY_BUZZ_DUR, 500).coerceIn(200, 1000)
+        set(value) {
+            sp.edit().putInt(KEY_BUZZ_DUR, value.coerceIn(200, 1000)).apply()
+        }
+
+    /** 진동 횟수 (1..3) */
+    var buzzCount: Int
+        get() = sp.getInt(KEY_BUZZ_COUNT, 2).coerceIn(1, 3)
+        set(value) {
+            sp.edit().putInt(KEY_BUZZ_COUNT, value.coerceIn(1, 3)).apply()
+        }
+
+    /** 이 속도(kts)를 넘어 최고를 경신할 때만 진동 */
+    var buzzMinKts: Float
+        get() = sp.getFloat(KEY_BUZZ_MIN, 10f)
+        set(value) {
+            sp.edit().putFloat(KEY_BUZZ_MIN, value).apply()
+        }
+
+    /** 자동 트림 메모 (종료 시 차량 이동 같은 지속 고속 구간에 '트림 권장' 메모) */
+    var autoTrimNote: Boolean
+        get() = sp.getBoolean(KEY_AUTO_TRIM_NOTE, true)
+        set(value) {
+            sp.edit().putBoolean(KEY_AUTO_TRIM_NOTE, value).apply()
+        }
+
+    var lastSport: String
+        get() = sp.getString(KEY_LAST_SPORT, "Windfoil") ?: "Windfoil"
+        set(value) {
+            sp.edit().putString(KEY_LAST_SPORT, value).apply()
+        }
+
+    /** ★ 즐겨찾기 종목 key 집합 */
+    var favorites: Set<String>
+        get() = sp.getStringSet(KEY_FAVORITES, null)?.toSet() ?: Sports.DEFAULT_FAVORITES.toSet()
+        set(value) {
+            sp.edit().putStringSet(KEY_FAVORITES, value.toSet()).apply()
+        }
+
+    fun isFavorite(key: String): Boolean = favorites.contains(key)
+
+    /** 즐겨찾기 토글. 새로 추가되면 true, 해제되면 false. */
+    fun toggleFavorite(key: String): Boolean {
+        val cur = favorites.toMutableSet()
+        val added: Boolean
+        if (cur.contains(key)) {
+            cur.remove(key)
+            added = false
+        } else {
+            cur.add(key)
+            added = true
+        }
+        favorites = cur
+        return added
+    }
+
+    /** 종목별 개인 최고 속도 (kts) */
+    fun getPb(sportKey: String): Float = sp.getFloat(KEY_PB_PREFIX + sportKey, 0f)
+
+    fun setPb(sportKey: String, kts: Float) {
+        sp.edit().putFloat(KEY_PB_PREFIX + sportKey, kts).apply()
+    }
+
+    companion object {
+        private const val KEY_FACE = "face_style"
+        private const val KEY_UNIT = "speed_unit"
+        private const val KEY_HR_ON = "hr_on"
+        private const val KEY_BUZZ_ON = "buzz_on"
+        private const val KEY_BUZZ_AMP = "buzz_amp"
+        private const val KEY_BUZZ_DUR = "buzz_dur_ms"
+        private const val KEY_BUZZ_COUNT = "buzz_count"
+        private const val KEY_BUZZ_MIN = "buzz_min_kts"
+        private const val KEY_AUTO_TRIM_NOTE = "auto_trim_note"
+        private const val KEY_LAST_SPORT = "last_sport"
+        private const val KEY_FAVORITES = "fav_sports"
+        private const val KEY_PB_PREFIX = "pb_"
+    }
+}

@@ -1,0 +1,120 @@
+package com.krwind.wear
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Sports
+import com.krwind.wear.service.RecordingStateHolder
+import com.krwind.wear.ui.GpsReadyScreen
+import com.krwind.wear.ui.HistoryScreen
+import com.krwind.wear.ui.KW
+import com.krwind.wear.ui.RecordingScreen
+import com.krwind.wear.ui.SettingsScreen
+import com.krwind.wear.ui.SportPickerScreen
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+private const val SCR_SPORT = "sport"
+private const val SCR_GPS = "gps"
+private const val SCR_RECORD = "record"
+private const val SCR_HISTORY = "history"
+private const val SCR_SETTINGS = "settings"
+
+private val NoOpenRequest = MutableStateFlow(0L)
+
+/**
+ * 화면 흐름 (별도 내비게이션 라이브러리 없이 가벼운 상태 전환):
+ *   종목 선택 → GPS 준비 → 기록(스와이프 5페이지) → 종료 시 활동 기록
+ *   종목 선택 ↔ 활동 기록 / 설정
+ */
+@Composable
+fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
+    val context = LocalContext.current
+    val prefs = remember { AppPrefs(context) }
+    val live by RecordingStateHolder.state.collectAsState()
+
+    var screen by rememberSaveable {
+        mutableStateOf(if (RecordingStateHolder.state.value.recording) SCR_RECORD else SCR_SPORT)
+    }
+    var selectedSportKey by rememberSaveable { mutableStateOf(prefs.lastSport) }
+    var settingsVersion by remember { mutableStateOf(0) }
+
+    // 기록 알림을 터치하면 기록 화면으로
+    val openToken by openRecordingRequest.collectAsState()
+    LaunchedEffect(openToken) {
+        if (openToken > 0L && RecordingStateHolder.state.value.recording) {
+            screen = SCR_RECORD
+        }
+    }
+
+    // GPS 화면에 있는데 기록이 시작되면(알림·외부 트리거 포함) 기록 화면으로 이동
+    LaunchedEffect(live.recording) {
+        if (live.recording && screen == SCR_GPS) {
+            screen = SCR_RECORD
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KW.Black)
+    ) {
+        when (screen) {
+            SCR_SPORT -> SportPickerScreen(
+                prefs = prefs,
+                live = live,
+                onSelect = { sport ->
+                    selectedSportKey = sport.key
+                    prefs.lastSport = sport.key
+                    screen = SCR_GPS
+                },
+                onOpenRecording = { screen = SCR_RECORD },
+                onOpenHistory = { screen = SCR_HISTORY },
+                onOpenSettings = { screen = SCR_SETTINGS }
+            )
+
+            SCR_GPS -> GpsReadyScreen(
+                sport = Sports.byKey(selectedSportKey),
+                prefs = prefs,
+                live = live,
+                onBack = { screen = SCR_SPORT },
+                onGo = { screen = SCR_RECORD },
+                onResumeRecording = { screen = SCR_RECORD }
+            )
+
+            SCR_RECORD -> RecordingScreen(
+                sport = Sports.byKey(selectedSportKey),
+                prefs = prefs,
+                live = live,
+                onBack = { screen = SCR_GPS },
+                onStopped = { screen = SCR_HISTORY }
+            )
+
+            SCR_HISTORY -> HistoryScreen(
+                prefs = prefs,
+                live = live,
+                onBack = {
+                    RecordingStateHolder.clearSavedMessage()
+                    screen = SCR_SPORT
+                }
+            )
+
+            else -> SettingsScreen(
+                prefs = prefs,
+                onChanged = { settingsVersion++ },
+                onBack = { screen = SCR_SPORT }
+            )
+        }
+    }
+}
