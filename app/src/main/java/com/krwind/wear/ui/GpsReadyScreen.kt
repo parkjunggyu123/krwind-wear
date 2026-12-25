@@ -76,7 +76,7 @@ fun GpsReadyScreen(
 
     // 알림 권한(Android 13+) — 거부해도 기록은 시작한다
     val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
-        startKrWindRecording(context, sport.key)
+        context.startKrWindRecording(sport.key)
         onGo()
     }
 
@@ -91,7 +91,7 @@ fun GpsReadyScreen(
                 ) {
                     notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    startKrWindRecording(context, sport.key)
+                    context.startKrWindRecording(sport.key)
                     onGo()
                 }
             } else {
@@ -115,7 +115,7 @@ fun GpsReadyScreen(
             notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
         }
-        startKrWindRecording(context, sport.key)
+        context.startKrWindRecording(sport.key)
         onGo()
     }
 

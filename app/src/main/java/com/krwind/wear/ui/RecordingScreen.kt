@@ -2,6 +2,7 @@ package com.krwind.wear.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,7 @@ private const val PAGE_COUNT = 5   // 0 클래식 · 1 초대형 · 2 프로 · 
  *     0 클래식 / 1 초대형 스피드 / 2 프로 데이터 / 3 롤링 베스트 / 4 2×2 컨트롤
  *    컨트롤: 종료 · 일시정지 · 화면 잠금(물방울 터치 잠금, 길게 눌러 해제) · 뒤로
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RecordingScreen(
     sport: Sport,
@@ -107,7 +109,7 @@ fun RecordingScreen(
         if (!live.recording && !everRecording) {
             // 서비스가 아직 recording 상태를 올리기 전 (보통 수백 ms)
             StartingScreen(sportName = sport.koreanName, errorText = live.lastError, onCancel = {
-                sendKrWindAction(context, ACTION_STOP)
+                context.sendKrWindAction(ACTION_STOP)
                 onBack()
             })
         } else {
@@ -123,9 +125,9 @@ fun RecordingScreen(
                     3 -> BestSpeedsPage(live, unit)
                     else -> ControlsPage(
                         live = live,
-                        onEnd = { sendKrWindAction(context, ACTION_STOP) },
+                        onEnd = { context.sendKrWindAction(ACTION_STOP) },
                         onPauseResume = {
-                            sendKrWindAction(context, if (live.paused) ACTION_RESUME else ACTION_PAUSE)
+                            context.sendKrWindAction(if (live.paused) ACTION_RESUME else ACTION_PAUSE)
                         },
                         onLock = { locked = true },
                         onBack = onBack
