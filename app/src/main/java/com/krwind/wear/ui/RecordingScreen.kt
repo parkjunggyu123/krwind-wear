@@ -341,9 +341,9 @@ private fun LockOverlay(onUnlock: () -> Unit) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(46.dp)
                     .background(KW.Ink)
-                    .padding(top = 9.dp),
+                    .padding(top = 6.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 WText("🔒 꾹 눌러 풀기", color = KW.Text, size = 17.sp, weight = FontWeight.ExtraBold)
@@ -580,7 +580,7 @@ private fun SixCells(c: List<CellData>, footer: String, footerColor: Color) {
                 Cell(c[0].label, c[0].value, c[0].color, 52f, 25f, Modifier.weight(1f), start = 34, arrangement = Arrangement.Bottom)
                 Cell(c[1].label, c[1].value, c[1].color, 52f, 25f, Modifier.weight(1f), end = 34, arrangement = Arrangement.Bottom)
             }
-            CellRow(Modifier.height(56.dp)) {
+            CellRow(Modifier.height(46.dp)) {
                 Cell(c[2].label, c[2].value, c[2].color, 80f, 30f, Modifier.weight(1f), start = 8)
                 Cell(c[3].label, c[3].value, c[3].color, 80f, 30f, Modifier.weight(1f), end = 8)
             }
