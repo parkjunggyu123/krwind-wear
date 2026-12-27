@@ -8,6 +8,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import com.krwind.wear.data.SessionSummary
+import com.krwind.wear.data.BatteryUse
+import android.os.BatteryManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.Sensor
@@ -76,6 +79,13 @@ class RecordingForegroundService : Service(), SensorEventListener {
     /** 이번 기록에 쓰는 장비 — 시작할 때 정해 두고 끝까지 같은 값을 쓴다 */
     @Volatile
     private var sessionGear: Map<String, String>? = null
+
+    /** 배터리 측정 — 30초마다 확인하고 숫자가 바뀔 때만 적는다 */
+    private val batteryLog = java.util.Collections.synchronizedList(ArrayList<Pair<Long, Int>>())
+    private var batteryStartMs = 0L
+
+    @Volatile
+    private var batteryCharged = false
     private lateinit var fused: FusedLocationProviderClient
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -107,6 +117,32 @@ class RecordingForegroundService : Service(), SensorEventListener {
         createNotificationChannel()
     }
 
+    private fun sampleBattery() {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+        val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (pct !in 1..100) return
+        if (bm.isCharging) batteryCharged = true
+        val sec = (SystemClock.elapsedRealtime() - batteryStartMs) / 1000L
+        synchronized(batteryLog) {
+            if (batteryLog.isEmpty() || batteryLog.last().second != pct) batteryLog.add(sec to pct)
+        }
+    }
+
+    /** 요약에 장비와 배터리를 붙인다 */
+    private fun SessionSummary.withSessionInfo(): SessionSummary {
+        sampleBattery()
+        val log = synchronized(batteryLog) { batteryLog.toList() }
+        val battery = if (log.isEmpty()) null else BatteryUse(
+            startPct = log.first().second,
+            endPct = log.last().second,
+            seconds = (SystemClock.elapsedRealtime() - batteryStartMs) / 1000L,
+            charged = batteryCharged,
+            alwaysOn = prefs.screenAlwaysOn,
+            log = log
+        )
+        return copy(gear = sessionGear, battery = battery)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -126,7 +162,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
         if (recording && tr != null) {
             recording = false
             tickerJob?.cancel()
-            SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).copy(gear = sessionGear), tr.pointsSince(checkpointedPoints))
+            SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).withSessionInfo(), tr.pointsSince(checkpointedPoints))
             SessionStorage.activeId = null
             RecordingStateHolder.reset()
         }
@@ -180,6 +216,10 @@ class RecordingForegroundService : Service(), SensorEventListener {
                 pbKts = pbAtStart
             )
         )
+        batteryLog.clear()
+        batteryStartMs = SystemClock.elapsedRealtime()
+        batteryCharged = false
+        sampleBattery()
         acquireWakeLock()
         startLocationUpdates()
         startTicker()
@@ -225,7 +265,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
         } catch (_: Exception) {
         }
 
-        val summary = tr.buildSummary().copy(gear = sessionGear)
+        val summary = tr.buildSummary().withSessionInfo()
         val points = tr.snapshotPoints()
         tracker = null
         RecordingStateHolder.set(LiveState(recording = false, sportKey = sp.key, savedMessage = "저장 중…"))
@@ -351,7 +391,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
                     val tr = tracker
                     if (tr != null) {
                         val fresh = tr.pointsSince(checkpointedPoints)
-                        if (SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).copy(gear = sessionGear), fresh)) {
+                        if (SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).withSessionInfo(), fresh)) {
                             checkpointedPoints += fresh.size
                         }
                     }

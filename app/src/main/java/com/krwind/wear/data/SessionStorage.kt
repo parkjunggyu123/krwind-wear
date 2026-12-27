@@ -193,6 +193,10 @@ object SessionStorage {
         sb.append("  </metadata>\n")
         sb.append("  <trk>\n")
         sb.append("    <name>").append(escapeXml(summary.sportName + " · " + trackName)).append("</name>\n")
+        val bt = summary.battery
+        if (bt != null) {
+            sb.append("    <desc>").append(escapeXml(bt.line() + " · " + bt.detail())).append("</desc>\n")
+        }
         sb.append("    <type>").append(escapeXml(summary.sportKey)).append("</type>\n")
         val gear = summary.gear?.filterValues { it.isNotEmpty() }
         if (!gear.isNullOrEmpty()) {
@@ -279,6 +283,17 @@ object SessionStorage {
             val go = JSONObject()
             for ((k, v) in g) if (v.isNotEmpty()) go.put(k, v)
             o.put("gear", go)
+        }
+
+        val bt = s.battery
+        if (bt != null) {
+            val log = JSONArray()
+            for ((sec, pct) in bt.log) log.put(JSONArray().put(sec).put(pct))
+            o.put(
+                "battery",
+                JSONObject().put("start", bt.startPct).put("end", bt.endPct).put("sec", bt.seconds)
+                    .put("charged", bt.charged).put("alwaysOn", bt.alwaysOn).put("log", log)
+            )
         }
 
         // 패들 종목 통계 (SUP · Kayak · Surfski · Rowing)
@@ -370,6 +385,17 @@ object SessionStorage {
             ) else null,
             gear = o.optJSONObject("gear")?.let { go ->
                 Gear.KEYS.filter { go.has(it) }.associateWith { go.optString(it, "") }
+            },
+            battery = o.optJSONObject("battery")?.let { bo ->
+                val a = bo.optJSONArray("log")
+                BatteryUse(
+                    startPct = bo.optInt("start"),
+                    endPct = bo.optInt("end"),
+                    seconds = bo.optLong("sec"),
+                    charged = bo.optBoolean("charged"),
+                    alwaysOn = bo.optBoolean("alwaysOn"),
+                    log = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONArray(i)?.let { it.optLong(0) to it.optInt(1) } }
+                )
             }
         )
     }

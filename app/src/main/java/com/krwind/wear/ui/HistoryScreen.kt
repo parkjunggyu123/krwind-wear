@@ -139,6 +139,14 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
     }
 }
 
+/** 이 기록에서 쓴 배터리 (예전 기록에는 없다) */
+@Composable
+private fun BatteryLines(summary: SessionSummary) {
+    val b = summary.battery ?: return
+    HText(b.line(), color = KW.Amber, size = 16.sp, weight = FontWeight.ExtraBold)
+    HText(b.detail(), color = KW.TextMid, size = 13.sp, weight = FontWeight.Bold)
+}
+
 @Composable
 private fun SendPill(onClick: () -> Unit) {
     SmallPill("폰으로 보내기", background = KW.Teal, borderColor = KW.Teal, textColor = KW.Ink, textSize = 17.sp, onClick = onClick)
@@ -282,6 +290,7 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
                 weight = FontWeight.Bold
             )
         }
+        BatteryLines(summary)
     }
 }
 
@@ -355,6 +364,7 @@ private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean,
             Spacer(Modifier.height(6.dp))
             val gearText = Gear.shortText(summary.gear)
             if (gearText.isNotEmpty()) HText(gearText, color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
+            BatteryLines(summary)
             val b = summary.best
             HText(
                 "포일링 " + summary.foilPct + "% · " + summary.pointCount + "포인트 · 이전 최고 " +
