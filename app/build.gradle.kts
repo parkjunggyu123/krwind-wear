@@ -30,8 +30,8 @@ android {
         applicationId = "com.krwind.wear"
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.4.0"
+        versionCode = 9
+        versionName = "1.5.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -110,6 +110,9 @@ dependencies {
 
     // 시계 화면의 '진행 중' 표시 (Ongoing Activity)
     implementation("androidx.wear:wear-ongoing:1.0.0")
+
+    // 손목을 내렸을 때의 어두운 화면 (AOD)
+    implementation("androidx.wear:wear:1.3.0")
 
     // 기록 보내기 화면의 QR 코드
     implementation("com.google.zxing:core:3.5.3")

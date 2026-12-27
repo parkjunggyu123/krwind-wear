@@ -69,6 +69,13 @@ class AppPrefs(context: Context) {
         }
 
     /** 자동 트림 메모 (종료 시 차량 이동 같은 지속 고속 구간에 '트림 권장' 메모) */
+    /** 기록 중 화면: false = 손목을 들 때만 켬(기본), true = 항상 밝게 */
+    var screenAlwaysOn: Boolean
+        get() = sp.getBoolean(KEY_SCREEN_ALWAYS_ON, false)
+        set(value) {
+            sp.edit().putBoolean(KEY_SCREEN_ALWAYS_ON, value).apply()
+        }
+
     var autoTrimNote: Boolean
         get() = sp.getBoolean(KEY_AUTO_TRIM_NOTE, true)
         set(value) {
@@ -123,6 +130,7 @@ class AppPrefs(context: Context) {
 
     companion object {
         private const val KEY_FACE = "face_style"
+        private const val KEY_SCREEN_ALWAYS_ON = "screen_always_on"
         private const val KEY_UNIT = "speed_unit"
         private const val KEY_HR_ON = "hr_on"
         private const val KEY_BUZZ_ON = "buzz_on"

@@ -123,6 +123,19 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
             }
 
             item {
+                val always = remember(rev) { prefs.screenAlwaysOn }
+                SettingRow(
+                    title = "기록 중 화면",
+                    value = if (always) "항상 밝게" else "손목 들 때만",
+                    note = if (always) "배터리를 많이 써요" else "내리면 어두워져 배터리를 아껴요",
+                    onClick = {
+                        prefs.screenAlwaysOn = !always
+                        bump()
+                    }
+                )
+            }
+
+            item {
                 SettingRow(
                     title = "속도 단위",
                     value = Format.unitLabel(s.unit),

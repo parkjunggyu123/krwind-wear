@@ -4,7 +4,9 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
-> **v1.4.0 (versionCode 8)** — **폰으로 보내기**: 활동 기록에서 기록을 누르고 "폰으로 보내기" → 워치의 QR 을 폰 카메라로 비추면 GPX 를 바로 받음 (같은 Wi-Fi 필요, PC · ADB 불필요).
+> **v1.5.0 (versionCode 9)** — 기록 중 화면을 **손목 들 때만** 켜고 내리면 어두운 화면(AOD)으로 전환. 설정에서 "항상 밝게"로 바꿀 수 있음.
+>
+> **v1.4.0** — **폰으로 보내기**: 활동 기록에서 기록을 누르고 "폰으로 보내기" → 워치의 QR 을 폰 카메라로 비추면 GPX 를 바로 받음 (같은 Wi-Fi 필요, PC · ADB 불필요).
 >
 > **v1.3.2** — GPS 신호가 30초 넘게 끊겨도 그동안 움직인 직선 거리는 더함.
 >
@@ -230,7 +232,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **8** · versionName **1.4.0** |
+| 앱 버전 | versionCode **9** · versionName **1.5.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

@@ -66,6 +66,7 @@ import com.krwind.wear.service.ACTION_RESUME
 import com.krwind.wear.service.ACTION_STOP
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.service.sendKrWindAction
+import com.krwind.wear.util.Ambient
 import com.krwind.wear.util.Format
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -147,9 +148,9 @@ fun RecordingScreen(
         }
     }
 
-    // 기록하는 동안에는 잠겨 있어도 속도가 계속 보이게 화면을 켜 둔다
+    // 기본은 손목을 들 때만 켜지고, 설정에서 고르면 계속 켜 둔다. 화면이 꺼져도 기록은 서비스가 이어 간다.
     DisposableEffect(Unit) {
-        view.keepScreenOn = true
+        view.keepScreenOn = prefs.screenAlwaysOn
         onDispose { view.keepScreenOn = false }
     }
 
@@ -162,6 +163,11 @@ fun RecordingScreen(
 
     BackHandler {
         if (!locked || !everRecording) onBack()
+    }
+
+    if (Ambient.on && live.recording) {
+        AmbientFace(live, unit)
+        return
     }
 
     Box(
@@ -359,6 +365,37 @@ private fun LockOverlay(onUnlock: () -> Unit) {
             ) {
                 WText("🔒", size = 9.sp)
             }
+        }
+    }
+}
+
+/**
+ * 손목을 내렸을 때의 어두운 화면(AOD). 약 1분마다만 새로 그리므로 지금 속도는 보여 주지 않는다
+ * (지난 속도를 지금 속도로 착각하지 않게). 손목을 들면 원래 화면이 나온다.
+ */
+@Composable
+private fun AmbientFace(live: LiveState, unit: String) {
+    val tick = Ambient.tick
+    val shown = remember(tick, live.paused) { live }
+    // 같은 자리에 오래 켜 두면 화면에 자국이 남을 수 있어 1분마다 조금씩 옮긴다
+    val dx = intArrayOf(0, 4, 0, -4)[tick % 4]
+    val dy = intArrayOf(-4, 0, 4, 0)[tick % 4]
+    val minutes = shown.elapsedSec / 60
+    val time = if (minutes >= 60) (minutes / 60).toString() + "시간 " + (minutes % 60) + "분" else minutes.toString() + "분"
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.offset(x = dx.dp, y = dy.dp)
+        ) {
+            WText(if (shown.paused) "일시정지" else "● 기록 중", color = Color(0xFFB8B8B8), size = 16.sp, weight = FontWeight.Medium)
+            WText(time, color = Color(0xFFE0E0E0), size = fitSp(time, 150f, 38f), weight = FontWeight.Normal)
+            WText(Format.distText(shown.distM, unit), color = Color(0xFFE0E0E0), size = 28.sp, weight = FontWeight.Normal)
+            WText("최고 " + Format.speedText(shown.maxKts, unit) + " " + Format.unitLabel(unit), color = Color(0xFFB8B8B8), size = 18.sp, weight = FontWeight.Medium)
         }
     }
 }
