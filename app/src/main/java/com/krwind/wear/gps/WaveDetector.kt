@@ -44,7 +44,7 @@ class WaveDetector(
         private set
     var longestWaveM: Double = 0.0
         private set
-    var longestWaveSec: Float = 0.0
+    var longestWaveSec: Float = 0f
         private set
     var surfMs: Long = 0L
         private set
