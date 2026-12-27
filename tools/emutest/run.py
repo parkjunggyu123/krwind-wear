@@ -1,0 +1,140 @@
+"""가상 워치에서 앱을 실제로 눌러 보는 시험. 결과: out/*.png, out/report.txt"""
+import json, math, os, re, subprocess as S, threading, time
+PKG = 'com.krwind.wear'; OUT = 'out'; os.makedirs(OUT, exist_ok=True); LOG = []
+def sh(*a, t=60):
+    try: return S.run(['adb', *a], capture_output=True, timeout=t).stdout.decode('utf-8', 'replace')
+    except S.TimeoutExpired: return ''
+def say(*a):
+    m = ' '.join(map(str, a)); print(m, flush=True); LOG.append(m); open(OUT + '/report.txt', 'w').write('\n'.join(LOG))
+W, H = map(int, re.findall(r'(\d+)x(\d+)', sh('shell', 'wm', 'size'))[-1]); K = W / 200
+say('화면', W, H, sh('shell', 'getprop', 'ro.build.version.sdk').strip())
+n = [0]
+def shot(name):
+    n[0] += 1; f = f'{OUT}/{n[0]:02d}-{name}.png'
+    with open(f, 'wb') as o: S.run(['adb', 'exec-out', 'screencap', '-p'], stdout=o, timeout=60)
+def tap(x, y): sh('shell', 'input', 'tap', str(int(x * K)), str(int(y * K))); time.sleep(1.2)
+def hold(x, y, ms): sh('shell', 'input', 'swipe', *[str(int(v * K)) for v in (x, y, x, y)], str(ms)); time.sleep(1.2)
+def swipe(x1, y1, x2, y2, ms=250): sh('shell', 'input', 'swipe', *[str(int(v * K)) for v in (x1, y1, x2, y2)], str(ms)); time.sleep(1.4)
+left = lambda: swipe(160, 100, 35, 100)
+right = lambda: swipe(60, 100, 190, 100)
+up = lambda: swipe(100, 150, 100, 70, 500)
+down = lambda: swipe(100, 70, 100, 150, 500)
+def nodes():
+    for _ in range(3):
+        sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); x = sh('shell', 'cat', '/sdcard/u.xml')
+        r = [(t, *map(int, b)) for t, *b in re.findall(r'text="([^"]+)"[^>]*?bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', x)]
+        if x: return r
+        time.sleep(1)
+    return []
+def texts(): return [q[0] for q in nodes()]
+def find(t, scroll=12, act=True, ms=0):
+    for i in range(scroll + 1):
+        for q in nodes():
+            cy = (q[2] + q[4]) / 2 / K
+            if t in q[0] and 22 < cy < 178:
+                if act: (hold((q[1] + q[3]) / 2 / K, cy, ms) if ms else tap((q[1] + q[3]) / 2 / K, cy))
+                return True
+        if i < scroll: up()
+    return False
+def ok(name, cond, extra=''): say('통과 ' if cond else '실패!', name, extra)
+def crashes():
+    x = sh('logcat', '-d', '-b', 'crash'); return x if PKG in x else ''
+def alive(): return bool(sh('shell', 'pidof', PKG).strip())
+def start(): sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); time.sleep(5)
+def rec(): return 'RecordingForegroundService' in sh('shell', 'dumpsys', 'activity', 'services', PKG)
+# --- 가짜 GPS: 바다 위 임의의 점(실제 기록과 무관)에서 북동쪽으로 약 15노트
+gps = {'on': True, 'v': 7.7}
+def feed():
+    lat, lon = 34.0, 128.5; t0 = time.time()
+    while gps['on']:
+        t = time.time(); d = gps['v'] * (t - t0); t0 = t
+        lat += d * .7071 / 111320; lon += d * .7071 / (111320 * math.cos(math.radians(lat)))
+        S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{gps['v'] * 1.943844:.2f}"], capture_output=True); time.sleep(.8)
+threading.Thread(target=feed, daemon=True).start()
+def step(f):
+    try: f()
+    except Exception as e: say('실패!', f.__name__, repr(e)[:200])
+    c = crashes()
+    if c or (not alive()): say('실패! 앱이 꺼짐:', f.__name__, c[:3000]); shot('crash-' + f.__name__); sh('logcat', '-b', 'crash', '-c'); start()
+sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); sh('shell', 'svc', 'power', 'stayon', 'true')
+sh('logcat', '-c'); sh('logcat', '-b', 'crash', '-c')
+def home():
+    start(); t = texts(); shot('종목선택'); ok('첫 화면', any('종목 선택' in x for x in t), t[:8])
+    left(); t = texts(); shot('활동기록'); ok('밀어서 활동 기록', any('활동 기록' in x for x in t), t[:4])
+    left(); t = texts(); shot('설정'); ok('밀어서 설정', '설정' in t, t[:4])
+    right(); right(); ok('다시 종목 선택', any('종목 선택' == x for x in texts()))
+def fav():
+    b = nodes(); ok('카약 찾기', find('카약', act=False)); find('카약', ms=900, scroll=0); time.sleep(1)
+    for _ in range(9): down()
+    ok('즐겨찾기에 카약 추가', find('카약', scroll=5, act=False)); shot('즐겨찾기'); find('카약', ms=900, scroll=3)
+    for _ in range(9): down()
+def begin(sport, tag):
+    for _ in range(9): down()
+    ok(tag + ' 종목 누르기', find(sport)); t = texts(); shot(tag + '-장비')
+    if any('이대로 시작' in x for x in t): find('이대로 시작')
+    time.sleep(6); shot(tag + '-GO'); t = texts(); ok(tag + ' GPS 화면', 'GO' in t, t)
+    tap(100, 145); time.sleep(4); ok(tag + ' 기록 서비스 시작', rec())
+def unlock(): hold(100, 90, 1500)
+def finish(tag):
+    left(); t = texts(); ok(tag + ' 왼쪽으로 밀면 컨트롤', '종료' in t, t); hold(100, 48, 1600); time.sleep(4)
+    t = texts(); ok(tag + ' 저장 완료', any('저장' in x for x in t) and not rec(), t[:9]); shot(tag + '-저장')
+def back_home():
+    for _ in range(3):
+        if any('종목 선택' == x for x in texts()): return
+        right()
+def main_record():
+    begin('윈드포일', '윈드포일'); time.sleep(12); shot('기록-잠김')
+    left(); t = texts(); shot('잠긴채-밀기'); ok('잠기면 밀어도 안 넘어감', '종료' not in t, t)
+    tap(100, 145); ok('잠기면 눌러도 그대로', rec())
+    unlock(); t = texts(); shot('잠금-풀림'); ok('풀어도 기록 화면 그대로', '종료' not in t and not any('꾹 눌러' in x for x in t), t)
+    left(); shot('컨트롤'); find('일시정지', scroll=0); t = texts(); shot('일시정지'); ok('일시정지', any('다시 시작' in x for x in t), t)
+    time.sleep(3); find('다시 시작', scroll=0); ok('다시 시작', any('일시정지' in x for x in texts()))
+    right(); shot('컨트롤에서-돌아옴'); right(); shot('왼쪽끝'); ok('기록 유지', rec() and alive())
+    left() if '종료' not in texts() else None
+    find('화면 잠금', scroll=0); time.sleep(3); t = texts(); shot('다시잠금'); ok('컨트롤에서 잠금', '종료' not in t, t); unlock()
+    sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); t = texts(); shot('뒤로'); ok('뒤로 눌러도 기록 계속', rec(), t)
+    find('기록 화면 열기', scroll=1); time.sleep(2); shot('기록으로-복귀')
+    sh('shell', 'svc', 'power', 'stayon', 'false'); sh('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); time.sleep(25); shot('화면끔'); ok('화면 꺼도 기록 계속', rec() and alive())
+    sh('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); time.sleep(3); sh('shell', 'svc', 'power', 'stayon', 'true'); shot('화면켬')
+    ok('켜면 앱이 그대로', PKG in sh('shell', 'dumpsys', 'activity', 'activities').split('ResumedActivity')[-1][:300])
+    finish('윈드포일'); up(); shot('저장-아래')
+def share():
+    ok('폰으로 보내기 버튼', find('폰으로 보내기', scroll=5)); time.sleep(5); shot('폰으로보내기'); say('보내기 화면', texts()); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); ok('보내기 닫기', alive())
+    for _ in range(6): down()
+def set_face(name):
+    back_home(); left(); left()
+    for _ in range(4): down()
+    for _ in range(4):
+        if name in texts(): break
+        find('화면 스타일', scroll=2)
+    ok('화면 스타일 ' + name, name in texts())
+def faces():
+    for nm in ('초대형 스피드', '프로 데이터'):
+        set_face(nm); shot('설정-' + nm); back_home(); begin('윈드포일', nm); time.sleep(8); shot(nm + '-기록'); unlock(); finish(nm); right()
+def slots():
+    set_face('클래식'); ok('자리 고르기', find('아래 왼쪽')); t = texts(); shot('수치목록'); ok('수치 목록', any('보일 수치' in x for x in t), t); ok('2초 최고 고르기', find('2초 최고', scroll=8)); t = texts(); shot('수치고른뒤'); ok('설정으로 돌아옴', any('설정' in x or '화면' in x for x in t), t[:6])
+    ok('화면 개수', find('화면 개수')); t = texts(); ok('전부로 바뀜', '전부 ›' in t, t)
+    for _ in range(6): down()
+    back_home(); begin('SUP', 'SUP'); time.sleep(8); unlock(); shot('전부-1'); 
+    for i in range(2, 8): right(); shot(f'전부-{i}')
+    for _ in range(7): left()
+    hold(100, 48, 1600); time.sleep(4); shot('SUP-저장'); ok('SUP 저장', not rec()); right()
+def surf():
+    set_face('클래식'); find('화면 개수'); 
+    for _ in range(6): down()
+    back_home(); begin('서핑', '서핑'); time.sleep(8); unlock(); shot('서핑-1'); right(); shot('서핑-2'); left(); finish('서핑'); right()
+def killed():
+    back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
+def gpslost():
+    back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
+for f in (home, fav, main_record, share, faces, slots, surf, killed, gpslost): say('==', f.__name__); step(f)
+gps['on'] = False
+d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
+try:
+    for s in json.load(open(OUT + '/tracks/index.json')) if os.path.exists(OUT + '/tracks/index.json') else []:
+        say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
+except Exception as e: say('index', repr(e))
+say('== 마구 누르기'); start(); r = sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '--pct-majornav', '0', '-s', '7', '3000', t=500)
+ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), r[-300:] + crashes()[:3000])
+open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
+say('실패 수', sum('실패!' in x for x in LOG))
