@@ -85,18 +85,23 @@ private const val PAGE_CONTROLS = "controls"
  * 그래서 처음 화면에서 왼쪽으로 한 번 밀면 바로 컨트롤이 나오고,
  * 오른쪽으로 밀면 나머지 기록 화면이 차례로 나온다.
  *  처음 화면: 패들 종목은 패들, 서핑 종목은 서핑, 나머지는 설정에서 고른 화면
+ *
+ * 기본([all] = false)은 간단하게: 고른 화면 + 컨트롤 두 개뿐이다.
+ * 패들 · 서핑 종목만 전용 화면이 하나 더 있다. 설정에서 "전부"로 바꾸면 모든 화면이 나온다.
  */
-private fun pagesFor(sport: Sport, faceStyle: String): List<String> {
+private fun pagesFor(sport: Sport, faceStyle: String, all: Boolean): List<String> {
     val views = ArrayList<String>(6)
     if (Sports.isPaddle(sport.key)) {
         views.add(PAGE_PADDLE)
-        views.add(PAGE_PADDLE2)
+        if (all) views.add(PAGE_PADDLE2)
     }
     if (Sports.isSurfWave(sport.key)) views.add(PAGE_SURF)
     val face = if (faceStyle in FACE_KEYS) faceStyle else PAGE_CLASSIC
     views.add(face)
-    views.addAll(FACE_KEYS.filter { it != face })
-    views.add(PAGE_BEST)
+    if (all) {
+        views.addAll(FACE_KEYS.filter { it != face })
+        views.add(PAGE_BEST)
+    }
     return views.reversed() + PAGE_CONTROLS
 }
 
@@ -124,7 +129,7 @@ fun RecordingScreen(
     var locked by remember { mutableStateOf(lockOnStart) }
     var everRecording by remember { mutableStateOf(live.recording) }
 
-    val pages = remember(sport.key) { pagesFor(sport, prefs.faceStyle) }
+    val pages = remember(sport.key) { pagesFor(sport, prefs.faceStyle, prefs.allPages) }
     // 컨트롤 바로 왼쪽
     val startPage = pages.size - 2
     val pagerState = rememberPagerState(initialPage = startPage, pageCount = { pages.size })

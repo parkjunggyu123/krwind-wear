@@ -131,7 +131,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onInner: (Boolean) ->
                 SettingRow(
                     title = "화면 스타일",
                     value = FACE_OPTIONS.firstOrNull { it.first == s.faceStyle }?.second ?: "클래식",
-                    note = "기록할 때 처음 나오는 화면",
+                    note = "기록할 때 나오는 화면",
                     onClick = {
                         val keys = FACE_OPTIONS.map { it.first }
                         val i = keys.indexOf(s.faceStyle)
@@ -150,6 +150,19 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onInner: (Boolean) ->
                     value = METRIC_OPTIONS.firstOrNull { it.first == slots.getOrNull(i) }?.second ?: "",
                     note = (FACE_OPTIONS.firstOrNull { it.first == s.faceStyle }?.second ?: "") + " 화면의 수치 고르기",
                     onClick = { slot = i }
+                )
+            }
+
+            item {
+                val all = remember(rev) { prefs.allPages }
+                SettingRow(
+                    title = "화면 개수",
+                    value = if (all) "전부" else "간단히",
+                    note = if (all) "밀어서 모든 기록 화면을 봐요" else "고른 화면과 컨트롤만",
+                    onClick = {
+                        prefs.allPages = !all
+                        bump()
+                    }
                 )
             }
 

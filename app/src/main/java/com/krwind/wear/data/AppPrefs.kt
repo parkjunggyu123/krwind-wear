@@ -19,6 +19,13 @@ class AppPrefs(context: Context) {
             sp.edit().putString(KEY_FACE, value).apply()
         }
 
+    /** 기록 중 화면 개수: false = 고른 화면 하나와 컨트롤만(기본), true = 모든 화면 */
+    var allPages: Boolean
+        get() = sp.getBoolean("all_pages", false)
+        set(value) {
+            sp.edit().putBoolean("all_pages", value).apply()
+        }
+
     /** 기록 화면에 보여 줄 수치 (자리 순서대로). 고른 적이 없으면 기본값. */
     fun slotsFor(face: String): List<String> {
         val def = when (face) {
