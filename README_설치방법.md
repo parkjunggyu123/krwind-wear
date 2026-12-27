@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **v1.7.1 (versionCode 15)** — 잠금을 풀어도 보던 기록 화면이 그대로 나옴.
+>
 > **v1.7.0 (versionCode 14)** — 기록 중 화면을 **고른 화면 + 컨트롤**로 간단하게. 설정 → 화면 개수에서 "전부"로 바꿀 수 있음.
 >
 > **v1.6.2 (versionCode 13)** — 기록 중 처음 화면에서 **왼쪽으로 한 번 밀면 바로 컨트롤**, 오른쪽으로 밀면 나머지 기록 화면.
@@ -242,7 +244,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **14** · versionName **1.7.0** |
+| 앱 버전 | versionCode **15** · versionName **1.7.1** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

@@ -224,9 +224,8 @@ fun RecordingScreen(
         // 물방울 터치 잠금 — 투명한 판으로 덮어 페이지 스와이프·버튼 터치를 막는다
         if (locked && everRecording) {
             LockOverlay(onUnlock = {
-                // 푸는 이유는 대개 멈추거나 끝내려는 것이라 바로 컨트롤 화면을 보여 준다
+                // 보던 기록 화면에 그대로 머문다. 컨트롤은 왼쪽으로 한 번 밀면 나온다.
                 locked = false
-                scope.launch { pagerState.scrollToPage(controlsPage) }
             })
         }
     }

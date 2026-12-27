@@ -21,7 +21,7 @@ object SessionStorage {
     private const val INDEX_BACKUP = "index.bak.json"
     private const val MAX_INDEX = 300
     private const val ACTIVE_PREFIX = "active-"
-    private const val APP_VERSION = "1.7.0"
+    private const val APP_VERSION = "1.7.1"
 
     /** 지금 기록 중인 세션 id — 복구 대상에서 뺀다. */
     @Volatile
