@@ -336,20 +336,29 @@ private fun LockOverlay(onUnlock: () -> Unit) {
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = if (hint) 14.dp else 3.dp)
-                .clip(RoundedCornerShape(50))
-                .background(KW.Ink)
-                .padding(horizontal = if (hint) 11.dp else 6.dp, vertical = if (hint) 5.dp else 1.dp)
-        ) {
-            WText(
-                if (hint) "꾹 눌러 잠금 풀기" else "🔒",
-                color = KW.Text,
-                size = if (hint) 14.sp else 9.sp,
-                weight = FontWeight.ExtraBold
-            )
+        if (hint) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .background(KW.Ink)
+                    .padding(top = 9.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                WText("🔒 꾹 눌러 풀기", color = KW.Text, size = 17.sp, weight = FontWeight.ExtraBold)
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KW.Ink)
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                WText("🔒", size = 9.sp)
+            }
         }
     }
 }
