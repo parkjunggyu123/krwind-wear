@@ -96,8 +96,16 @@ fun SportPickerScreen(
                 }
             }
 
+            item { CatHeader("★ 즐겨찾기") }
+            item {
+                WText(
+                    if (favList.isEmpty()) "종목을 길게 누르면 추가" else "종목 길게 누르기: 추가 · 빼기",
+                    color = KW.TextMid,
+                    size = 13.sp,
+                    weight = FontWeight.Bold
+                )
+            }
             if (favList.isNotEmpty()) {
-                item { CatHeader("★ 즐겨찾기") }
                 items(favList.size) { i ->
                     val s = favList[i]
                     SportRow(
@@ -122,16 +130,6 @@ fun SportPickerScreen(
                         onLongClick = { favorites = toggleFav(prefs, s.key) }
                     )
                 }
-            }
-
-            item {
-                WText(
-                    "길게 누르면 ★ 즐겨찾기",
-                    color = KW.LockDim,
-                    size = 12.sp,
-                    weight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
             }
         }
     }
