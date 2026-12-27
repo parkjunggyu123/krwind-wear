@@ -25,8 +25,15 @@ import com.krwind.wear.ui.SettingsScreen
 import com.krwind.wear.ui.SportPickerScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** 모든 화면은 지름 200 인 원을 기준으로 그린다 */
+private const val DESIGN_WIDTH = 200f
 
 private const val SCR_SPORT = "sport"
 private const val SCR_GPS = "gps"
@@ -80,6 +87,14 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
         }
     }
 
+    // 어떤 크기의 워치든 화면 폭을 200 으로 보고 그린다 → 40mm 도 47mm 도 똑같이 꽉 찬다
+    val cfg = LocalConfiguration.current
+    val base = LocalDensity.current
+    val fitted = remember(cfg.screenWidthDp, cfg.screenHeightDp, base.density) {
+        Density(base.density * minOf(cfg.screenWidthDp, cfg.screenHeightDp) / DESIGN_WIDTH, 1f)
+    }
+
+    CompositionLocalProvider(LocalDensity provides fitted) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -136,5 +151,6 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
                 onBack = { screen = SCR_SPORT }
             )
         }
+    }
     }
 }

@@ -72,6 +72,13 @@ object Format {
         return String.format(Locale.US, "%03d° %s", r, compass8(deg))
     }
 
+    /** "북동 45°" */
+    fun headingKo(deg: Float): String {
+        val names = arrayOf("북", "북동", "동", "남동", "남", "남서", "서", "북서")
+        val r = ((Math.round(deg) % 360) + 360) % 360
+        return names[((r + 22) / 45) % 8] + " " + r + "°"
+    }
+
     fun dateTime(ts: Long): String = SimpleDateFormat("MM.dd HH:mm", Locale.KOREA).format(Date(ts))
 
     fun nowClock(): String = SimpleDateFormat("HH:mm", Locale.KOREA).format(Date())
