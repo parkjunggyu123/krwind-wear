@@ -52,7 +52,7 @@ import kotlin.math.roundToLong
  *    행을 터치하면 상세(포일링% · 포인트 수 · 롤링 베스트 · 트림 메모 · GPX 파일명)를 펼친다.
  */
 @Composable
-fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
+fun HistoryScreen(prefs: AppPrefs, live: LiveState, onInner: (Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val unit = prefs.unit
 
@@ -70,6 +70,7 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
     // 폰으로 보내기 화면이 열려 있으면 목록 대신 그것만 보여 준다
     var sharing by remember { mutableStateOf<SessionSummary?>(null) }
     val target = sharing
+    LaunchedEffect(target != null) { onInner(target != null) }
     if (target != null) {
         ShareScreen(picked = target, all = sessions, unit = unit, onClose = { sharing = null })
         return

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +73,7 @@ private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
  *    화면 스타일 · 단위(km/h↔kts) · 심박(기본 OFF) · 진동(켜기/세기/길이/횟수/최소속도/테스트) · 자동 트림 메모
  */
 @Composable
-fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onInner: (Boolean) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var rev by remember { mutableStateOf(0) }
     var askClearPb by remember { mutableStateOf(false) }
@@ -80,6 +81,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
 
     // 수치를 고르는 중인 자리 (없으면 -1)
     var slot by remember { mutableStateOf(-1) }
+    LaunchedEffect(slot >= 0) { onInner(slot >= 0) }
     if (slot >= 0) {
         MetricPicker(
             title = SLOT_NAMES[s.faceStyle]?.getOrNull(slot) ?: "",

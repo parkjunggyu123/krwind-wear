@@ -77,6 +77,8 @@ fun GearScreen(sport: Sport, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> 
                 }
                 item { SmallPill("‹ 종목", onClick = onBack) }
             }
+            // 종목 → 장비 → GO 가운데 두 번째
+            FloatingDots(count = 3, current = 1, modifier = Modifier.align(Alignment.BottomCenter))
         } else {
             key(f.key) {
                 val current = gear[f.key].orEmpty()

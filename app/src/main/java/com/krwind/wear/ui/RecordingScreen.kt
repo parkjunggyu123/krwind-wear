@@ -205,12 +205,13 @@ fun RecordingScreen(
                 }
             }
 
-            if (!locked && pages[pagerState.currentPage] != PAGE_BIGSPEED) PagerDots(
+            if (!locked) PagerDots(
                 count = pages.size,
                 current = pagerState.currentPage,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 5.dp)
+                    // 초대형 스피드는 속도 링 안쪽에
+                    .padding(bottom = if (pages[pagerState.currentPage] == PAGE_BIGSPEED) 16.dp else 5.dp)
             )
 
             BuzzFlash(

@@ -169,11 +169,11 @@ fun SportRow(
     }
 }
 
-/** 기록 화면 페이지 점 (클래식 · 초대형 · 프로 · 베스트 · 컨트롤). */
+/** 지금이 몇 번째 화면인지 알려 주는 점. onLight = 밝은 바탕 위 */
 @Composable
 fun PagerDots(count: Int, current: Int, modifier: Modifier = Modifier, onLight: Boolean = false) {
-    val on = if (onLight) Color(0xFF0B4F92) else KW.Teal
-    val off = if (onLight) Color(0xFFA9B8C4) else Color(0xFF4A6478)
+    val on = if (onLight) KW.Ink else KW.Teal
+    val off = if (onLight) KW.Ink.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.38f)
     Row(
         modifier = modifier,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
@@ -188,4 +188,18 @@ fun PagerDots(count: Int, current: Int, modifier: Modifier = Modifier, onLight: 
             )
         }
     }
+}
+
+/** 목록 위에 떠 있는 점 — 뒤로 지나가는 글자와 겹치지 않게 어두운 바탕을 깐다. */
+@Composable
+fun FloatingDots(count: Int, current: Int, modifier: Modifier = Modifier) {
+    PagerDots(
+        count = count,
+        current = current,
+        modifier = modifier
+            .padding(bottom = 3.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.8f))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
 }

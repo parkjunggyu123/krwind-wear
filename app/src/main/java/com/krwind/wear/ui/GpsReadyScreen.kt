@@ -241,6 +241,16 @@ fun GpsReadyScreen(
                 Spacer(Modifier.height(5.dp))
                 GoButton(ready = ready, modifier = Modifier.weight(1f), onClick = { beginRecordingWithChecks() })
             }
+            // 종목 → (장비) → GO 의 마지막
+            val steps = if (hasGear) 3 else 2
+            PagerDots(
+                count = steps,
+                current = steps - 1,
+                onLight = ready,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 5.dp)
+            )
         }
     }
 }
