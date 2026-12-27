@@ -67,6 +67,14 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
     }
     BackHandler { onBack() }
 
+    // 폰으로 보내기 화면이 열려 있으면 목록 대신 그것만 보여 준다
+    var sharing by remember { mutableStateOf<SessionSummary?>(null) }
+    val target = sharing
+    if (target != null) {
+        ShareScreen(picked = target, all = sessions, unit = unit, onClose = { sharing = null })
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -88,6 +96,7 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
             val saved = if (live.savedSessionId != null) sessions.firstOrNull { it.id == live.savedSessionId } else null
             if (saved != null) {
                 item { SavedSummaryCard(saved, unit) }
+                item { SendPill { sharing = saved } }
             } else if (live.savedMessage.isNotBlank()) {
                 item {
                     Box(
@@ -122,11 +131,17 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
                     summary = s,
                     unit = unit,
                     expanded = expandedId == s.id,
+                    onSend = { sharing = s },
                     onClick = { expandedId = if (expandedId == s.id) null else s.id }
                 )
             }
         }
     }
+}
+
+@Composable
+private fun SendPill(onClick: () -> Unit) {
+    SmallPill("폰으로 보내기", background = KW.Teal, borderColor = KW.Teal, textColor = KW.Ink, textSize = 17.sp, onClick = onClick)
 }
 
 /** 기록 화면용 글자 — 길면 자르지 않고 다음 줄로 넘긴다. */
@@ -288,7 +303,7 @@ private fun SumTile(label: String, value: String, valueColor: Color, modifier: M
 // ---------------------------------------------------------------------------- 기록 목록 행
 
 @Composable
-private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean, onClick: () -> Unit) {
+private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean, onSend: () -> Unit, onClick: () -> Unit) {
     val maxColor = SpeedColors.atKts(summary.maxKts)
     Column(
         modifier = Modifier
@@ -335,7 +350,9 @@ private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean,
         }
 
         if (expanded) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
+            SendPill(onSend)
+            Spacer(Modifier.height(6.dp))
             val gearText = Gear.shortText(summary.gear)
             if (gearText.isNotEmpty()) HText(gearText, color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
             val b = summary.best

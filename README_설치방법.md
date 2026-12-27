@@ -4,7 +4,9 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
-> **v1.3.2 (versionCode 7)** — GPS 신호가 30초 넘게 끊겨도 그동안 움직인 직선 거리는 더함.
+> **v1.4.0 (versionCode 8)** — **폰으로 보내기**: 활동 기록에서 기록을 누르고 "폰으로 보내기" → 워치의 QR 을 폰 카메라로 비추면 GPX 를 바로 받음 (같은 Wi-Fi 필요, PC · ADB 불필요).
+>
+> **v1.3.2** — GPS 신호가 30초 넘게 끊겨도 그동안 움직인 직선 거리는 더함.
 >
 > **v1.3.1** — 걸을 때 위치가 튀면 속도가 혼자 올라가던 문제 수정(칩이 직접 잰 속도를 기준으로 하고 실제 움직인 거리로 확인), 설정에 "내 최고 지우기".
 >
@@ -124,7 +126,7 @@ Android/data/com.krwind.wear/files/tracks/
   ├─ index.bak.json                  ← 직전 목록 백업 (목록이 깨지면 자동 복원)
   └─ active-<세션>/                  ← 기록 중 임시 저장(30초마다). 정상 저장되면 자동 삭제, 끊기면 다음 실행 때 복구
 ```
-> 폰의 파일 앱에서 `Android/data`는 안드로이드 정책상 접근이 제한될 수 있습니다. PC에 연결하거나 `adb pull`로 꺼낼 수 있습니다. (다른 앱으로 공유하는 기능은 다음 버전에서 추가할 수 있습니다.)
+> 폰의 파일 앱에서 `Android/data`는 안드로이드 정책상 접근이 제한될 수 있습니다. 가장 쉬운 방법은 활동 기록의 **"폰으로 보내기"** 이고, PC에서 `adb pull`로 꺼낼 수도 있습니다. (다른 앱으로 공유하는 기능은 다음 버전에서 추가할 수 있습니다.)
 
 ### 설정 화면 (항목을 터치해 순환 · 즉시 저장)
 | 항목 | 값 | 기본값 |
@@ -228,7 +230,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **7** · versionName **1.3.2** |
+| 앱 버전 | versionCode **8** · versionName **1.4.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---
