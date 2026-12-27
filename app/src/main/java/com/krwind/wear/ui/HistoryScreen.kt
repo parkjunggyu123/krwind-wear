@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.SessionSummary
 import com.krwind.wear.service.LiveState
@@ -335,6 +336,8 @@ private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean,
 
         if (expanded) {
             Spacer(Modifier.height(4.dp))
+            val gearText = Gear.shortText(summary.gear)
+            if (gearText.isNotEmpty()) HText(gearText, color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
             val b = summary.best
             HText(
                 "포일링 " + summary.foilPct + "% · " + summary.pointCount + "포인트 · 이전 최고 " +

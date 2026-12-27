@@ -14,9 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.Sports
 import com.krwind.wear.service.RecordingStateHolder
+import com.krwind.wear.ui.GearScreen
 import com.krwind.wear.ui.GpsReadyScreen
 import com.krwind.wear.ui.HistoryScreen
 import com.krwind.wear.ui.KW
@@ -36,6 +38,7 @@ import kotlinx.coroutines.withContext
 private const val DESIGN_WIDTH = 200f
 
 private const val SCR_SPORT = "sport"
+private const val SCR_GEAR = "gear"
 private const val SCR_GPS = "gps"
 private const val SCR_RECORD = "record"
 private const val SCR_HISTORY = "history"
@@ -45,7 +48,7 @@ private val NoOpenRequest = MutableStateFlow(0L)
 
 /**
  * 화면 흐름 (별도 내비게이션 라이브러리 없이 가벼운 상태 전환):
- *   종목 선택 → GPS 준비 → 기록(스와이프 5페이지) → 종료 시 활동 기록
+ *   종목 선택 → 장비 선택 → GPS 준비 → 기록(스와이프 5페이지) → 종료 시 활동 기록
  *   종목 선택 ↔ 활동 기록 / 설정
  */
 @Composable
@@ -111,7 +114,7 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
                     } else {
                         selectedSportKey = sport.key
                         prefs.lastSport = sport.key
-                        screen = SCR_GPS
+                        screen = if (Gear.fieldsFor(sport.key).isEmpty()) SCR_GPS else SCR_GEAR
                     }
                 },
                 onOpenRecording = { screen = SCR_RECORD },
@@ -119,11 +122,18 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
                 onOpenSettings = { screen = SCR_SETTINGS }
             )
 
+            SCR_GEAR -> GearScreen(
+                sport = Sports.byKey(selectedSportKey),
+                prefs = prefs,
+                onBack = { screen = SCR_SPORT },
+                onDone = { screen = SCR_GPS }
+            )
+
             SCR_GPS -> GpsReadyScreen(
                 sport = Sports.byKey(selectedSportKey),
                 prefs = prefs,
                 live = live,
-                onBack = { screen = SCR_SPORT },
+                onBack = { screen = if (live.recording || Gear.fieldsFor(selectedSportKey).isEmpty()) SCR_SPORT else SCR_GEAR },
                 onGo = { screen = SCR_RECORD },
                 onResumeRecording = { screen = SCR_RECORD }
             )

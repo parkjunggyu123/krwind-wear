@@ -39,6 +39,7 @@ import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
 import com.krwind.wear.data.Sport
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.service.startKrWindRecording
@@ -69,6 +70,7 @@ fun GpsReadyScreen(
 ) {
     val context = LocalContext.current
     val unit = prefs.unit
+    val hasGear = remember(sport.key) { Gear.fieldsFor(sport.key).isNotEmpty() }
 
     var hasLocationPerm by remember { mutableStateOf(hasLocationPermission(context)) }
     var accM by remember { mutableStateOf<Float?>(null) }
@@ -221,7 +223,7 @@ fun GpsReadyScreen(
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-                    WText("‹ 종목", color = KW.TextMid, size = 16.sp, weight = FontWeight.Bold)
+                    WText(if (hasGear) "‹ 장비" else "‹ 종목", color = KW.TextMid, size = 16.sp, weight = FontWeight.Bold)
                 }
                 WText(sport.koreanName, color = KW.Text, size = fitSp(sport.koreanName, 160f, 25f), weight = FontWeight.ExtraBold)
                 WText(
