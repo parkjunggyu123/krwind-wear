@@ -4,7 +4,9 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
-> **v1.3.1 (versionCode 6)** — 걸을 때 위치가 튀면 속도가 혼자 올라가던 문제 수정(칩이 직접 잰 속도를 기준으로 하고 실제 움직인 거리로 확인), 설정에 "내 최고 지우기".
+> **v1.3.2 (versionCode 7)** — GPS 신호가 30초 넘게 끊겨도 그동안 움직인 직선 거리는 더함.
+>
+> **v1.3.1** — 걸을 때 위치가 튀면 속도가 혼자 올라가던 문제 수정(칩이 직접 잰 속도를 기준으로 하고 실제 움직인 거리로 확인), 설정에 "내 최고 지우기".
 >
 > **v1.3.0** — 모든 화면을 둥근 화면 끝까지 채우고 글자·그림을 크게, 종목 선택 다음에 **장비 선택**(윈드로그 미니앱과 같은 항목), GO 를 누르면 자동 화면 잠금(꾹 눌러 풀기), 종료는 1초 누르기, GPS 를 찾는 동안 속도는 `--`.
 >
@@ -226,7 +228,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **6** · versionName **1.3.1** |
+| 앱 버전 | versionCode **7** · versionName **1.3.2** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

@@ -381,6 +381,7 @@ class LiveSessionTracker(
             }
         } else {
             sustainedFastMs = 0L
+            if (cp.gap) distM += cp.distM
         }
 
         // 최근 5개 속도 (실시간 페이스 = 5점 평균 속도로 계산)

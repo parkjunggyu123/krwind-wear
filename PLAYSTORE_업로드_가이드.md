@@ -1,4 +1,4 @@
-# 🛒 WindLog — Google Play 내부 테스트 배포 가이드 (v1.3.1 · `.aab`)
+# 🛒 WindLog — Google Play 내부 테스트 배포 가이드 (v1.3.2 · `.aab`)
 
 > **목표**: `Wear Installer 2` / `Bugjaeger` 무선 디버깅 없이, 구글 플레이스토어 **내부 테스트(Internal testing)** 로
 > 갤럭시 워치에 WindLog 를 설치·자동 업데이트한다.
@@ -14,7 +14,7 @@
 
 ---
 
-## 0. 이번 버전(v1.3.1, versionCode 6)에 들어간 것
+## 0. 이번 버전(v1.3.2, versionCode 7)에 들어간 것
 
 - **v1.3.1**: 위치가 튈 때 속도가 올라가던 문제 수정.
 - **v1.3.0**: 화면을 꽉 채운 새 디자인, 장비 선택, 종료 길게 누르기.

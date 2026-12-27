@@ -31,7 +31,7 @@ data class CleanPoint(
     val lon: Double,
     val speedKts: Float,       // L4 평활 후 속도 (표시 · 베스트 계산용)
     val rawKts: Float,         // 평활 전 속도 (Doppler 우선)
-    val distM: Double,         // 직전 통과 포인트와의 거리 (공백 뒤 첫 점은 0)
+    val distM: Double,         // 직전 통과 포인트와의 거리 (공백 뒤 첫 점은 직선 거리, 일시정지 뒤는 0)
     val headingDeg: Float,
     val accM: Float,
     val hrBpm: Int?,
@@ -270,8 +270,10 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
         val segM = haversineM(last.lat, last.lon, q.lat, q.lon)
         val vImpl = (segM / dt * KTS_FROM_MS).toFloat()
 
-        // 긴 공백 (터널 · 수신 두절): 거리 누적 없이 평활 리셋
+        // 긴 공백 (터널 · 수신 두절): 속도 계산은 새로 시작
         if (dt > cfg.gapSec || breakNext) {
+            // 일시정지가 아니라 신호만 끊겼던 것이면, 말이 되는 속도일 때 직선 거리만큼은 더한다
+            val bridge = if (!breakNext && dt <= BRIDGE_MAX_SEC && vImpl <= max(lastRaw * 1.6f + 4f, 6f)) segM else 0.0
             breakNext = false
             anchorAt(q)
             val dKts = lastRaw
@@ -279,7 +281,7 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
             smoothedInit = true
             val gapPoint = CleanPoint(
                 tMs = q.tMs, lat = q.lat, lon = q.lon,
-                speedKts = dKts, rawKts = dKts, distM = 0.0,
+                speedKts = dKts, rawKts = dKts, distM = bridge,
                 headingDeg = q.bearingDeg ?: bearingDeg(last.lat, last.lon, q.lat, q.lon),
                 accM = q.accM, hrBpm = q.hrBpm, gap = true
             )
@@ -358,6 +360,7 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
 
     private companion object {
         const val MAX_JUMPS = 3
+        const val BRIDGE_MAX_SEC = 180.0
         const val WINDOW_MS = 6_000L
         const val MAX_SPEED_ACC_MS = 2.5f
     }
