@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Sports
 import com.krwind.wear.util.Buzz
 import com.krwind.wear.util.Format
 import java.util.Locale
@@ -74,6 +75,7 @@ private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
 fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var rev by remember { mutableStateOf(0) }
+    var askClearPb by remember { mutableStateOf(false) }
     val s = remember(rev) { snapshotOf(prefs) }
 
     BackHandler { onBack() }
@@ -230,6 +232,23 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                     note = "지금 설정대로 울려 봅니다",
                     onClick = {
                         Buzz.vibrate(context, prefs)
+                        bump()
+                    }
+                )
+            }
+
+            item {
+                // 잘못 저장된 최고 속도를 지운다 (활동 기록은 그대로). 실수 방지로 두 번 눌러야 한다.
+                val sport = Sports.byKey(prefs.lastSport)
+                val pb = remember(rev) { prefs.getPb(sport.key) }
+                SettingRow(
+                    title = "내 최고 지우기",
+                    value = if (pb > 0f) Format.speedText(pb, s.unit) else "없음",
+                    note = if (askClearPb) "한 번 더 누르면 지워져요" else sport.koreanName + " 최고 속도만 지움",
+                    valueColor = if (askClearPb) KW.Red else KW.Teal,
+                    onClick = {
+                        if (askClearPb) prefs.setPb(sport.key, 0f)
+                        askClearPb = !askClearPb && pb > 0f
                         bump()
                     }
                 )

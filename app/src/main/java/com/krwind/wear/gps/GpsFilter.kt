@@ -1,9 +1,9 @@
 package com.krwind.wear.gps
 
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -19,7 +19,9 @@ data class GpsPoint(
     val accM: Float,
     val dopplerKts: Float? = null,
     val bearingDeg: Float? = null,
-    val hrBpm: Int? = null
+    val hrBpm: Int? = null,
+    /** GNSS 칩이 스스로 밝힌 속도 오차 (m/s). 모르면 null */
+    val speedAccMs: Float? = null
 )
 
 /** 5단계 필터를 통과해 기록에 남는 포인트. */
@@ -42,7 +44,6 @@ data class FilterConfig(
     val maxSpeedKts: Float = 45f,
     val maxAccelKtsPerSec: Float = 5.5f,
     val smoothingAlpha: Float = 0.4f,
-    val outlierMarginKts: Float = 12f,
     val gapSec: Double = 30.0,
     val foilKts: Float = 8.0f,
     /** 이 속도(Doppler, kts)보다 느리면 "정지 후보" — GPS 떨림이 거리로 쌓이지 않게 한다 */
@@ -56,26 +57,33 @@ sealed class FilterEvent {
 }
 
 /**
- * 실시간(online) GPS 5단계 안티 스파이크 필터.
+ * 실시간(online) GPS 안티 스파이크 필터.
  *
- *  L1  정확도 게이트      accuracy > 15m 포인트 폐기
- *  L2  최대 속도 · 가속   직전 통과점 대비 함축속도 > 45kts 또는 |Δv|/Δt > 5.5kts/s → 튐 폐기
- *                         (한 샘플 lookahead 로 "지속 고속 구간"(차 타고 이동)은 살려 둔다)
- *  L3  Doppler 우선       GNSS 칩이 주는 location.speed 를 우선 사용, 거리/시간 계산값과 크게 어긋나면 계산값
- *  L4  이동평균 평활      EMA(alpha 0.4) 로 속도 흔들림 제거
- *  L5  속도 이상치 폐기   직전 평활값의 2.4배(+12kts)를 넘는 Doppler 글리치 폐기 (2연속이면 진짜로 인정)
+ *  속도의 기준은 GNSS 칩이 직접 재는 Doppler 속도다. 위치가 튀어도 속도는 튀지 않는다.
  *
- * 스파이크 확정을 위해 1샘플(≈1초) 늦게 커밋한다. flush() 로 마지막 포인트를 확정한다.
+ *  L1  정확도 게이트   오차가 15m 를 넘거나 알 수 없는 점, 직전 점과 0.35초 안에 겹친 점은 버린다
+ *  L2  위치 튐         칩 속도로 갈 수 없는 거리를 건너뛰면 최대 3번까지 버리고, 계속 그 자리면 거기서 다시 시작한다
+ *                      (튄 거리는 더하지 않고 "속도 × 시간" 만큼만 더한다)
+ *  L3  속도 확인       칩 속도가 최근 몇 초 동안 실제로 움직인 거리와 맞지 않게 크면 움직인 거리로 구한 속도를 쓴다
+ *                      칩 속도가 없으면 한 점 사이가 아니라 3~6초 동안 움직인 거리로 구한다
+ *  L4  이동평균 평활   EMA(alpha 0.4)
+ *
+ * 1샘플(≈1초) 늦게 커밋한다. flush() 로 마지막 포인트를 확정한다.
  */
 class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
 
     private var prev: GpsPoint? = null
     private var pending: GpsPoint? = null
-    private var lastVImpl: Float? = null
+    private var lastRaw = 0f
+    private var jumps = 0
+
+    /** 최근 6초 동안 통과한 점 (같은 자리에서 이어진 것만) — 실제로 움직인 속도를 확인하는 데 쓴다 */
+    private val window = ArrayDeque<GpsPoint>()
+
+    /** 버린 점까지 포함한 최근 6초 — 꾸준히 움직이는지 판단하는 데만 쓴다 */
+    private val seen = ArrayDeque<GpsPoint>()
     private var smoothedInit = false
     private var smoothedKts: Float = 0f
-    private var consecutiveOutliers = 0
-    private val recentRaw = ArrayDeque<Float>()
 
     /** 통과한 클린 트랙 (GPX · 베스트 속도 계산에 사용) */
     val acceptedPoints: MutableList<CleanPoint> = ArrayList()
@@ -83,8 +91,6 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
     var rejectedAccuracy: Int = 0
         private set
     var rejectedSpike: Int = 0
-        private set
-    var rejectedOutlier: Int = 0
         private set
 
     val currentSpeedKts: Float get() = smoothedKts
@@ -118,10 +124,78 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
         }
         // Doppler 값이 0 에 붙어 버린 기기 대비: 실제로 자리를 벗어나면 정지로 보지 않는다
         if (haversineM(a.lat, a.lon, q.lat, q.lon) > max(12.0, q.accM * 2.5)) {
-            stillBroken = true
-            return false
+            if (movingSteadily()) {
+                stillBroken = true
+                return false
+            }
+            // 서 있는데 위치만 튄 것 → 새 자리를 기준으로 계속 정지로 본다
+            stillAnchor = q
         }
         return true
+    }
+
+    /** 이 점을 새 기준점으로 삼는다 (첫 점 · 긴 공백 뒤 · 다시 시작). */
+    private fun anchorAt(q: GpsPoint) {
+        prev = q
+        lastRaw = min(trustedDoppler(q) ?: 0f, cfg.maxSpeedKts)
+        jumps = 0
+        window.clear()
+        window.addLast(q)
+        seen.clear()
+        seen.addLast(q)
+    }
+
+    /** 칩이 스스로 부정확하다고 밝힌 속도는 쓰지 않는다. */
+    private fun trustedDoppler(q: GpsPoint): Float? {
+        val d = q.dopplerKts ?: return null
+        val a = q.speedAccMs
+        return if (d < 0f || d.isNaN() || (a != null && a > MAX_SPEED_ACC_MS)) null else d
+    }
+
+    /**
+     * 최근 몇 초 동안 지나온 길로 구한 속도. 가장 크게 움직인 한 구간은 빼고 계산해서
+     * 위치가 한 번 튀어도 흔들리지 않는다.
+     */
+    private fun windowKts(): Float? {
+        if (window.size < 4) return null
+        var m = 0.0
+        var big = 0.0
+        var bigSec = 0.0
+        for (i in 1 until window.size) {
+            val d = haversineM(window[i - 1].lat, window[i - 1].lon, window[i].lat, window[i].lon)
+            m += d
+            if (d > big) {
+                big = d
+                bigSec = (window[i].tMs - window[i - 1].tMs) / 1000.0
+            }
+        }
+        val sec = (window.last().tMs - window.first().tMs) / 1000.0 - bigSec
+        return if (sec < 1.9) null else ((m - big) / sec * KTS_FROM_MS).toFloat()
+    }
+
+    /** 칩 속도가 없을 때 쓰는 속도: 위 값과 처음~끝 직선 속도 중 작은 쪽 (제자리 떨림을 속도로 보지 않게). */
+    private fun steadyKts(): Float? {
+        val path = windowKts() ?: return null
+        val a = window.first()
+        val b = window.last()
+        val net = (haversineM(a.lat, a.lon, b.lat, b.lon) / ((b.tMs - a.tMs) / 1000.0) * KTS_FROM_MS).toFloat()
+        return min(path, net)
+    }
+
+    /** 한 번 튄 것이 아니라 한 방향으로 꾸준히 움직이고 있는지 (칩 속도가 0 에 붙어 버린 기기를 가려낸다). */
+    private fun movingSteadily(): Boolean {
+        if (seen.size < 5) return false
+        val a = seen.first()
+        val b = seen.last()
+        val net = haversineM(a.lat, a.lon, b.lat, b.lon)
+        var path = 0.0
+        var big = 0.0
+        for (i in 1 until seen.size) {
+            val d = haversineM(seen[i - 1].lat, seen[i - 1].lon, seen[i].lat, seen[i].lon)
+            path += d
+            big = max(big, d)
+        }
+        return net > 6.0 && net > path * 0.8 && big < net * 0.4
     }
 
     /**
@@ -131,7 +205,7 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
         val events = ArrayList<FilterEvent>(2)
 
         // ---- L1: accuracy gate ----
-        if (point.accM > cfg.accGateM) {
+        if (point.accM > cfg.accGateM || point.accM <= 0f) {
             rejectedAccuracy++
             events.add(FilterEvent.Rejected("accuracy", 0f, point.accM))
             return events
@@ -174,9 +248,8 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
 
         // 첫 통과 포인트 = 기준점 (속도 0)
         if (last == null) {
-            prev = q
-            lastVImpl = null
-            smoothedKts = (q.dopplerKts ?: 0f).coerceAtLeast(0f)
+            anchorAt(q)
+            smoothedKts = lastRaw
             smoothedInit = true
             val base = CleanPoint(
                 tMs = q.tMs, lat = q.lat, lon = q.lon,
@@ -192,6 +265,7 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
             rejectedSpike++
             return FilterEvent.Rejected("dt<=0", 0f, q.accM)
         }
+        if (dtMs < 350L) return FilterEvent.Rejected("too-close", 0f, q.accM)
         val dt = dtMs / 1000.0
         val segM = haversineM(last.lat, last.lon, q.lat, q.lon)
         val vImpl = (segM / dt * KTS_FROM_MS).toFloat()
@@ -199,13 +273,10 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
         // 긴 공백 (터널 · 수신 두절): 거리 누적 없이 평활 리셋
         if (dt > cfg.gapSec || breakNext) {
             breakNext = false
-            prev = q
-            lastVImpl = null
-            val dKts = ((q.dopplerKts ?: 0f).coerceAtLeast(0f)).coerceAtMost(cfg.maxSpeedKts)
+            anchorAt(q)
+            val dKts = lastRaw
             smoothedKts = dKts
             smoothedInit = true
-            recentRaw.clear()
-            consecutiveOutliers = 0
             val gapPoint = CleanPoint(
                 tMs = q.tMs, lat = q.lat, lon = q.lon,
                 speedKts = dKts, rawKts = dKts, distM = 0.0,
@@ -215,74 +286,80 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
             return FilterEvent.Accepted(gapPoint)
         }
 
+        seen.addLast(q)
+        while (seen.size > 1 && q.tMs - seen.first().tMs > WINDOW_MS) seen.removeFirst()
         val still = isStill(q)
 
-        // ---- L2: 최대 수상 속도 · 점프 제거 (lookahead 로 지속 고속 구간 판별) ----
-        var sustainedFast = false
-        if (vImpl > cfg.maxSpeedKts) {
-            if (next != null) {
-                val dt2 = (next.tMs - q.tMs) / 1000.0
-                val dtTot = (next.tMs - last.tMs) / 1000.0
-                if (dt2 > 0.0 && dtTot > 0.0 && dtTot <= 14.0) {
-                    val vBack = (haversineM(last.lat, last.lon, next.lat, next.lon) / dtTot * KTS_FROM_MS).toFloat()
-                    val v2 = (haversineM(q.lat, q.lon, next.lat, next.lon) / dt2 * KTS_FROM_MS).toFloat()
-                    sustainedFast = vBack > cfg.maxSpeedKts * 0.6f && v2 > cfg.maxSpeedKts * 0.35f
-                }
-            }
-            if (!sustainedFast) {
+        val doppler = trustedDoppler(q)
+        val dtS = dt.toFloat()
+
+        // ---- L2: 위치 튐 — 지금 속도로는 갈 수 없는 거리를 건너뛴 점 ----
+        val base = if (doppler != null && !stillBroken) max(doppler, lastRaw) else lastRaw + 6f
+        val reachM = (base * 1.6 + 4.0) / KTS_FROM_MS * dt + q.accM * 0.6
+        var distAdd = segM
+        if (segM > reachM) {
+            jumps++
+            // 칩 속도는 믿을 수 있으므로 화면 속도는 계속 따라간다
+            if (doppler != null) smoothedKts += cfg.smoothingAlpha * (min(doppler, lastRaw + cfg.maxAccelKtsPerSec * dtS) - smoothedKts)
+            // 여러 번 이어져도 그 자리면 진짜 그 자리다 → 튄 거리는 빼고 거기서 다시 시작한다
+            val settled = next != null && haversineM(q.lat, q.lon, next.lat, next.lon) <=
+                (base * 1.6 + 4.0) / KTS_FROM_MS * ((next.tMs - q.tMs) / 1000.0).coerceAtLeast(0.0) + q.accM * 0.6
+            if (jumps <= MAX_JUMPS || !settled) {
                 rejectedSpike++
-                return FilterEvent.Rejected("max-speed", vImpl, q.accM)
+                return FilterEvent.Rejected("jump", vImpl, q.accM)
             }
+            window.clear()
+            stillAnchor = null
+            stillBroken = false
+            distAdd = min(doppler ?: lastRaw, lastRaw + 3f) / KTS_FROM_MS * dt
+        }
+        jumps = 0
+        window.addLast(q)
+        while (window.size > 1 && q.tMs - window.first().tMs > WINDOW_MS) window.removeFirst()
+
+        // ---- L3: 칩 속도를 실제 움직인 거리로 확인 ----
+        val moved = windowKts()
+        val net = steadyKts()
+        val rawKts: Float = when {
+            still && doppler != null -> doppler
+            // 칩 속도가 0 에 붙어 버린 기기
+            doppler != null && stillBroken -> net ?: doppler
+            doppler != null -> {
+                val limit = if (moved != null) moved * 1.4f + 3f else lastRaw + cfg.maxAccelKtsPerSec * dtS
+                if (doppler <= limit) doppler else min(moved ?: lastRaw, limit)
+            }
+            else -> net ?: lastRaw
         }
 
-        // ---- L2b: 가속도 스파이크 ----
-        val lv = lastVImpl
-        if (!still && !sustainedFast && lv != null && cfg.maxAccelKtsPerSec > 0f &&
-            abs(vImpl - lv) / dt.toFloat() > cfg.maxAccelKtsPerSec
-        ) {
-            rejectedSpike++
-            return FilterEvent.Rejected("accel", vImpl, q.accM)
-        }
-
-        // ---- L3: Doppler 속도 우선 ----
-        val doppler = q.dopplerKts
-        val rawKts: Float = if (still && doppler != null) {
-            doppler
-        } else if (doppler != null && doppler >= 0f) {
-            val bigger = max(doppler, vImpl)
-            if (abs(doppler - vImpl) <= max(3f, bigger * 0.5f)) doppler else vImpl
+        // 떨림 · 튐 때문에 거리가 늘어나지 않게, 속도 × 시간에서 크게 벗어나지 않는 만큼만 더한다
+        val expectM = (rawKts + lastRaw) / 2.0 / KTS_FROM_MS * dt
+        distAdd = if (doppler != null && !stillBroken) {
+            distAdd.coerceIn(expectM * 0.85, expectM * 1.1)
         } else {
-            vImpl
+            min(distAdd, expectM * 1.25 + 0.5 * dt)
         }
-
-        // ---- L5: 속도 이상치(Doppler 글리치) 폐기 ----
-        val outlierCap = max(smoothedKts * 2.4f, smoothedKts + cfg.outlierMarginKts)
-        if (recentRaw.size >= 2 && rawKts > outlierCap && rawKts > 12f && consecutiveOutliers < 2) {
-            consecutiveOutliers++
-            rejectedOutlier++
-            return FilterEvent.Rejected("speed-outlier", rawKts, q.accM)
-        }
-        consecutiveOutliers = 0
 
         // ---- L4: 이동평균(EMA) 평활 ----
         val smoothed = if (!smoothedInit) rawKts else smoothedKts + cfg.smoothingAlpha * (rawKts - smoothedKts)
         smoothedInit = true
         smoothedKts = smoothed
-        recentRaw.addLast(rawKts)
-        while (recentRaw.size > 7) {
-            recentRaw.removeFirst()
-        }
 
         val heading = q.bearingDeg ?: bearingDeg(last.lat, last.lon, q.lat, q.lon)
         prev = q
-        lastVImpl = if (still) rawKts else vImpl
+        lastRaw = rawKts
 
         val clean = CleanPoint(
             tMs = q.tMs, lat = q.lat, lon = q.lon,
-            speedKts = smoothed, rawKts = rawKts, distM = if (still) 0.0 else segM,
+            speedKts = smoothed, rawKts = rawKts, distM = if (still) 0.0 else distAdd,
             headingDeg = heading, accM = q.accM, hrBpm = q.hrBpm, gap = false
         )
         return FilterEvent.Accepted(clean)
+    }
+
+    private companion object {
+        const val MAX_JUMPS = 3
+        const val WINDOW_MS = 6_000L
+        const val MAX_SPEED_ACC_MS = 2.5f
     }
 }
 

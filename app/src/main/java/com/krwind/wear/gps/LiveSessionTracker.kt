@@ -98,6 +98,7 @@ class LiveSessionTracker(
     // 패들 전용
     private var movingMs = 0L
     private var movingDistM = 0.0
+    private var clockBaseMs: Long? = null
     private var maxSpmSeen = 0
     private val recentSpeeds = ArrayDeque<Float>()
     private var cachedBestPaceSecPerKm: Float? = null
@@ -191,22 +192,34 @@ class LiveSessionTracker(
         val acc = if (location.hasAccuracy()) location.accuracy else 0f
         lastAccM = acc
         if (paused) return buzzes
-        if (acc <= cfg.accGateM) lastGoodFixElapsed = elapsedProvider()
+        if (acc > 0f && acc <= cfg.accGateM) lastGoodFixElapsed = elapsedProvider()
 
         val point = GpsPoint(
-            tMs = location.time,
+            tMs = fixTimeMs(location),
             lat = location.latitude,
             lon = location.longitude,
             accM = acc,
             dopplerKts = if (location.hasSpeed()) (location.speed * KTS_FROM_MS).toFloat() else null,
             bearingDeg = if (location.hasBearing()) location.bearing else null,
-            hrBpm = if (hrBpm > 0) hrBpm else null
+            hrBpm = if (hrBpm > 0) hrBpm else null,
+            speedAccMs = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond else null
         )
         val events = filter.add(point)
         for (ev in events) {
             if (ev is FilterEvent.Accepted) registerCommit(ev.point, buzzes)
         }
         return buzzes
+    }
+
+    /**
+     * 측정 시각. location.time 은 위성 시각과 기기 시각이 섞여 들어와 1초 가까이 어긋날 수 있고,
+     * 그러면 속도가 튄다. 그래서 간격은 항상 일정하게 흐르는 부팅 후 시각으로 잰다.
+     */
+    private fun fixTimeMs(location: Location): Long {
+        val e = location.elapsedRealtimeNanos / 1_000_000L
+        if (e <= 0L) return location.time
+        val base = clockBaseMs ?: (location.time - e).also { clockBaseMs = it }
+        return base + e
     }
 
     /** 기록 종료 직전에 호출 — lookahead 로 보류 중이던 마지막 포인트를 확정한다. */
