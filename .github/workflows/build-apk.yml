@@ -1,4 +1,4 @@
-name: Build KR-WIND Wear APK
+name: Build KR-WIND Wear (APK + Play AAB)
 
 on:
   push:
@@ -28,8 +28,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-
-
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -46,5 +44,70 @@ jobs:
         with:
           name: krwind-wear-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  # -------------------------------------------------------------------------
+  # Play 스토어 업로드용 릴리스 AAB (서명됨)
+  # Repository Secrets 4개가 등록돼 있으면 서명된 AAB 를, 없으면 서명 없는 AAB 를 만든다.
+  #   KEYSTORE_BASE64   : upload-keystore.jks 를 base64 로 인코딩한 문자열
+  #   KEYSTORE_PASSWORD : 키스토어 비밀번호
+  #   KEY_ALIAS         : 키 별칭 (예: upload)
+  #   KEY_PASSWORD      : 키 비밀번호
+  # -------------------------------------------------------------------------
+  build-release-aab:
+    name: Build release AAB (Play Store)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Decode upload keystore (only when Secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > upload-keystore.jks
+            {
+              echo "storeFile=upload-keystore.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > keystore.properties
+            echo "서명 키스토어 준비 완료 → 서명된 AAB 를 빌드합니다."
+          else
+            echo "::warning::KEYSTORE_BASE64 Secret 이 없어 서명 없는 AAB 로 빌드합니다. (Play Console 업로드 불가 · 빌드 검증용)"
+          fi
+
+      - name: Build release AAB
+        run: gradle :app:bundleRelease --no-daemon --stacktrace --console=plain
+
+      - name: Show AAB output
+        run: ls -la app/build/outputs/bundle/release/
+
+      - name: Remove keystore before upload (keystore is never uploaded)
+        run: rm -f upload-keystore.jks keystore.properties
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krwind-wear-release-aab
+          path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 30
