@@ -756,14 +756,14 @@ private fun ControlsPage(
             // 잠금 자물쇠
             drawArc(
                 color = KW.Text, startAngle = 180f, sweepAngle = 180f, useCenter = false,
-                topLeft = at(-72.5f, 15f), size = Size(11f * u, 13f * u), style = Stroke(width = 3f * u)
+                topLeft = at(-76.5f, 3f), size = Size(11f * u, 13f * u), style = Stroke(width = 3f * u)
             )
-            rect(-76f, 21.5f, 18f, 14f, 3f, KW.Text)
+            rect(-80f, 9.5f, 18f, 14f, 3f, KW.Text)
             // 뒤로 ‹
             drawPath(Path().apply {
-                moveTo(at(71f, 16f).x, at(71f, 16f).y)
-                lineTo(at(61f, 26f).x, at(61f, 26f).y)
-                lineTo(at(71f, 36f).x, at(71f, 36f).y)
+                moveTo(at(75f, 4f).x, at(75f, 4f).y)
+                lineTo(at(65f, 14f).x, at(65f, 14f).y)
+                lineTo(at(75f, 24f).x, at(75f, 24f).y)
             }, KW.Text, style = Stroke(width = 4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             // 길게 누르는 동안 테두리가 차오른다
             if (hold.value > 0f) {
@@ -776,8 +776,8 @@ private fun ControlsPage(
             }
         }
         WText("종료", size = 18.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(y = (-64).dp))
-        WText("잠금", size = 18.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(x = (-67).dp, y = 48.dp))
-        WText("뒤로", size = 18.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(x = 67.dp, y = 48.dp))
+        WText("잠금", size = 17.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(x = (-71).dp, y = 35.dp))
+        WText("뒤로", size = 17.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(x = 71.dp, y = 35.dp))
         val center = when {
             hint || hold.value > 0f -> "꾹 눌러 종료"
             live.paused -> "다시 시작"
