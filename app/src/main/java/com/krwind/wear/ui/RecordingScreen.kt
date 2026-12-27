@@ -81,31 +81,30 @@ private const val PAGE_SURF = "surf"
 private const val PAGE_CONTROLS = "controls"
 
 /**
- * 스와이프 페이지 순서.
- *  기본: 클래식 · 초대형 · 프로 · 베스트 · 컨트롤 (기존과 동일)
- *  패들 종목(SUP · Kayak · Surfski · Rowing): + 패들 2장(페이스 크게 · 자세히)
- *  서핑 종목(Surf · SUPFoil · ProneFoil · Wakesurf): + 서핑(파도)
+ * 스와이프 페이지 순서. 맨 오른쪽은 컨트롤, 그 바로 왼쪽이 처음 나오는 화면이다.
+ * 그래서 처음 화면에서 왼쪽으로 한 번 밀면 바로 컨트롤이 나오고,
+ * 오른쪽으로 밀면 나머지 기록 화면이 차례로 나온다.
+ *  처음 화면: 패들 종목은 패들, 서핑 종목은 서핑, 나머지는 설정에서 고른 화면
  */
-private fun pagesFor(sport: Sport): List<String> {
-    val out = ArrayList<String>(7)
-    out.add(PAGE_CLASSIC)
-    out.add(PAGE_BIGSPEED)
-    out.add(PAGE_PRO)
-    out.add(PAGE_BEST)
+private fun pagesFor(sport: Sport, faceStyle: String): List<String> {
+    val views = ArrayList<String>(6)
     if (Sports.isPaddle(sport.key)) {
-        out.add(PAGE_PADDLE)
-        out.add(PAGE_PADDLE2)
+        views.add(PAGE_PADDLE)
+        views.add(PAGE_PADDLE2)
     }
-    if (Sports.isSurfWave(sport.key)) out.add(PAGE_SURF)
-    out.add(PAGE_CONTROLS)
-    return out
+    if (Sports.isSurfWave(sport.key)) views.add(PAGE_SURF)
+    val face = if (faceStyle in FACE_KEYS) faceStyle else PAGE_CLASSIC
+    views.add(face)
+    views.addAll(FACE_KEYS.filter { it != face })
+    views.add(PAGE_BEST)
+    return views.reversed() + PAGE_CONTROLS
 }
 
 /**
  * 3) 기록 화면 — HorizontalPager 로 좌우 스와이프:
- *     0 클래식 / 1 초대형 스피드 / 2 프로 데이터 / 3 롤링 베스트 / (패들 · 서핑) / 컨트롤
+ *     처음 화면에서 왼쪽으로 밀면 컨트롤, 오른쪽으로 밀면 나머지 기록 화면 (순서는 pagesFor)
  *    컨트롤: 종료(1초 누르기) · 화면 잠금(물방울 터치 잠금, 길게 눌러 해제) · 일시정지
- *    패들 · 서핑 종목은 페이스 · 스트로크 / 파도 페이지가 자동으로 끼워지고 첫 화면이 된다.
+ *    패들 · 서핑 종목은 페이스 · 스트로크 / 파도 페이지가 처음 화면이 된다.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -125,14 +124,9 @@ fun RecordingScreen(
     var locked by remember { mutableStateOf(lockOnStart) }
     var everRecording by remember { mutableStateOf(live.recording) }
 
-    val pages = remember(sport.key) { pagesFor(sport) }
-    val startPage = remember(sport.key) {
-        when {
-            Sports.isPaddle(sport.key) -> pages.indexOf(PAGE_PADDLE).coerceAtLeast(0)
-            Sports.isSurfWave(sport.key) -> pages.indexOf(PAGE_SURF).coerceAtLeast(0)
-            else -> FACE_KEYS.indexOf(prefs.faceStyle).let { if (it < 0) 0 else it }
-        }
-    }
+    val pages = remember(sport.key) { pagesFor(sport, prefs.faceStyle) }
+    // 컨트롤 바로 왼쪽
+    val startPage = pages.size - 2
     val pagerState = rememberPagerState(initialPage = startPage, pageCount = { pages.size })
 
     LaunchedEffect(live.recording) {
