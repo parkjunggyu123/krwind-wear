@@ -61,6 +61,8 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
         mutableStateOf(if (RecordingStateHolder.state.value.recording) SCR_RECORD else SCR_SPORT)
     }
     var selectedSportKey by rememberSaveable { mutableStateOf(prefs.lastSport) }
+    /** GO 로 새로 시작할 때만 true — 기록 화면이 잠긴 채로 열린다 */
+    var lockOnStart by remember { mutableStateOf(false) }
     var settingsVersion by remember { mutableStateOf(0) }
 
     // 기록 알림을 터치하면 기록 화면으로
@@ -134,7 +136,10 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
                 prefs = prefs,
                 live = live,
                 onBack = { screen = if (live.recording || Gear.fieldsFor(selectedSportKey).isEmpty()) SCR_SPORT else SCR_GEAR },
-                onGo = { screen = SCR_RECORD },
+                onGo = {
+                    lockOnStart = true
+                    screen = SCR_RECORD
+                },
                 onResumeRecording = { screen = SCR_RECORD }
             )
 
@@ -142,8 +147,15 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
                 sport = Sports.byKey(selectedSportKey),
                 prefs = prefs,
                 live = live,
-                onBack = { screen = SCR_GPS },
-                onStopped = { screen = SCR_HISTORY }
+                lockOnStart = lockOnStart,
+                onBack = {
+                    lockOnStart = false
+                    screen = SCR_GPS
+                },
+                onStopped = {
+                    lockOnStart = false
+                    screen = SCR_HISTORY
+                }
             )
 
             SCR_HISTORY -> HistoryScreen(

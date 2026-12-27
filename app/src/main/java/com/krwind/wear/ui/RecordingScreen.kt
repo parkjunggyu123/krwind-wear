@@ -116,6 +116,7 @@ fun RecordingScreen(
     sport: Sport,
     prefs: AppPrefs,
     live: LiveState,
+    lockOnStart: Boolean,
     onBack: () -> Unit,
     onStopped: () -> Unit
 ) {
@@ -123,7 +124,8 @@ fun RecordingScreen(
     val view = LocalView.current
     val unit = prefs.unit
 
-    var locked by remember { mutableStateOf(false) }
+    // GO 로 막 시작했으면 바로 잠근 상태로 연다
+    var locked by remember { mutableStateOf(lockOnStart) }
     var everRecording by remember { mutableStateOf(live.recording) }
 
     val pages = remember(sport.key) { pagesFor(sport) }
@@ -145,14 +147,21 @@ fun RecordingScreen(
         }
     }
 
-    // 화면이 켜져 있는 동안(잠금 전) 꺼지지 않게 유지
-    DisposableEffect(locked) {
-        view.keepScreenOn = !locked
+    // 기록하는 동안에는 잠겨 있어도 속도가 계속 보이게 화면을 켜 둔다
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
 
+    val scope = rememberCoroutineScope()
+    val controlsPage = pages.indexOf(PAGE_CONTROLS)
+    var lastFace by remember(sport.key) { mutableStateOf(startPage) }
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != controlsPage) lastFace = pagerState.currentPage
+    }
+
     BackHandler {
-        if (!locked) onBack()
+        if (!locked || !everRecording) onBack()
     }
 
     Box(
@@ -186,12 +195,16 @@ fun RecordingScreen(
                         onPauseResume = {
                             context.sendKrWindAction(if (live.paused) ACTION_RESUME else ACTION_PAUSE)
                         },
-                        onLock = { locked = true }
+                        onLock = {
+                            // 잠그면 마지막에 보던 기록 화면으로 돌아간다
+                            locked = true
+                            scope.launch { pagerState.scrollToPage(lastFace) }
+                        }
                     )
                 }
             }
 
-            PagerDots(
+            if (!locked) PagerDots(
                 count = pages.size,
                 current = pagerState.currentPage,
                 onLight = pages[pagerState.currentPage] == PAGE_BIGSPEED,
@@ -208,9 +221,13 @@ fun RecordingScreen(
             )
         }
 
-        // 물방울 터치 잠금 오버레이 — 화면 전체를 덮어 페이지 스와이프·버튼 터치를 막는다
-        if (locked) {
-            LockOverlay(live = live, unit = unit, onUnlock = { locked = false })
+        // 물방울 터치 잠금 — 투명한 판으로 덮어 페이지 스와이프·버튼 터치를 막는다
+        if (locked && everRecording) {
+            LockOverlay(onUnlock = {
+                // 푸는 이유는 대개 멈추거나 끝내려는 것이라 바로 컨트롤 화면을 보여 준다
+                locked = false
+                scope.launch { pagerState.scrollToPage(controlsPage) }
+            })
         }
     }
 }
@@ -269,28 +286,70 @@ private fun BuzzFlash(live: LiveState, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 잠금 — 보던 기록 화면은 그대로 보이고, 터치만 막는다.
+ * 물방울 · 소매가 닿아도 아무 일도 없고, 1초 길게 누르면 풀린다. 짧게 닿으면 푸는 방법을 잠깐 알려 준다.
+ */
 @Composable
-private fun LockOverlay(live: LiveState, unit: String, onUnlock: () -> Unit) {
+private fun LockOverlay(onUnlock: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val hold = remember { Animatable(0f) }
+    var hint by remember { mutableStateOf(true) }
+    var touch by remember { mutableStateOf(0) }
+    val unlock by rememberUpdatedState(onUnlock)
+
+    LaunchedEffect(touch) {
+        hint = true
+        delay(2500L)
+        hint = false
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(KW.Black)
             .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { /* 물방울 터치 무시 */ },
-                    onLongPress = { onUnlock() }
-                )
-            },
-        contentAlignment = Alignment.Center
+                detectTapGestures(onPress = {
+                    touch++
+                    val job = scope.launch {
+                        hold.snapTo(0f)
+                        hold.animateTo(1f, tween(1000, easing = LinearEasing))
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        unlock()
+                    }
+                    tryAwaitRelease()
+                    if (hold.value < 1f) {
+                        job.cancel()
+                        scope.launch { hold.animateTo(0f, tween(180)) }
+                    }
+                })
+            }
     ) {
-        // 잠긴 채로 타는 시간이 길어서 속도와 시간을 크게 보여 준다
-        val sp = speedOrDash(live, unit)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            WText("🔒 " + Format.elapsed(live.elapsedSec), color = KW.Teal, size = 18.sp, weight = FontWeight.Bold)
-            WText(sp, color = KW.Text, size = fitSp(sp, 180f, 80f), weight = FontWeight.Black)
-            WText(statusLine(live, unit), color = statusColor(live), size = 16.sp, weight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            WText("길게 눌러 잠금 해제", color = KW.TextDim, size = 13.sp, weight = FontWeight.Bold)
+        // 누르는 동안 테두리가 차오른다
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (hold.value > 0f) {
+                val w = size.width * 0.05f
+                drawArc(
+                    color = KW.Teal, startAngle = 270f, sweepAngle = 360f * hold.value, useCenter = false,
+                    topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w),
+                    style = Stroke(width = w, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (hint) 14.dp else 3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(KW.Ink)
+                .padding(horizontal = if (hint) 11.dp else 6.dp, vertical = if (hint) 5.dp else 1.dp)
+        ) {
+            WText(
+                if (hint) "꾹 눌러 잠금 풀기" else "🔒",
+                color = KW.Text,
+                size = if (hint) 14.sp else 9.sp,
+                weight = FontWeight.ExtraBold
+            )
         }
     }
 }
