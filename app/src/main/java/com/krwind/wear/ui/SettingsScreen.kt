@@ -64,7 +64,7 @@ private fun snapshotOf(p: AppPrefs) = SettingsSnapshot(
     autoTrimNote = p.autoTrimNote
 )
 
-private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "큰 속도", "pro" to "한눈에")
+private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형 스피드", "pro" to "프로 데이터")
 private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
 
 /**
@@ -77,6 +77,23 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
     var rev by remember { mutableStateOf(0) }
     var askClearPb by remember { mutableStateOf(false) }
     val s = remember(rev) { snapshotOf(prefs) }
+
+    // 수치를 고르는 중인 자리 (없으면 -1)
+    var slot by remember { mutableStateOf(-1) }
+    if (slot >= 0) {
+        MetricPicker(
+            title = SLOT_NAMES[s.faceStyle]?.getOrNull(slot) ?: "",
+            current = prefs.slotsFor(s.faceStyle).getOrNull(slot) ?: "",
+            onPick = {
+                prefs.setSlot(s.faceStyle, slot, it)
+                slot = -1
+                rev++
+                onChanged()
+            },
+            onBack = { slot = -1 }
+        )
+        return
+    }
 
     BackHandler { onBack() }
 
@@ -119,6 +136,18 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                         prefs.faceStyle = keys[(i + 1) % keys.size]
                         bump()
                     }
+                )
+            }
+
+            // 고른 화면의 자리마다 보여 줄 수치
+            val names = SLOT_NAMES[s.faceStyle] ?: emptyList()
+            val slots = prefs.slotsFor(s.faceStyle)
+            items(names.size) { i ->
+                SettingRow(
+                    title = names[i],
+                    value = METRIC_OPTIONS.firstOrNull { it.first == slots.getOrNull(i) }?.second ?: "",
+                    note = (FACE_OPTIONS.firstOrNull { it.first == s.faceStyle }?.second ?: "") + " 화면의 수치 고르기",
+                    onClick = { slot = i }
                 )
             }
 
@@ -291,6 +320,42 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
             }
 
             item { SmallPill("‹ 종목 선택", onClick = onBack) }
+        }
+    }
+}
+
+/** 한 자리에 보여 줄 수치를 목록에서 고른다. */
+@Composable
+private fun MetricPicker(title: String, current: String, onPick: (String) -> Unit, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KW.Black)
+    ) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = rememberScalingLazyListState(),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 36.dp, start = 6.dp, end = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item { WText(title + "에 보일 수치", color = KW.Teal, size = 16.sp, weight = FontWeight.Bold) }
+            items(METRIC_OPTIONS.size) { i ->
+                val (key, name) = METRIC_OPTIONS[i]
+                val on = key == current
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (on) KW.Teal else KW.SurfaceHi)
+                        .clickable { onPick(key) }
+                        .padding(vertical = 12.dp)
+                ) {
+                    WText(name, color = if (on) KW.Ink else KW.Text, size = 20.sp, weight = FontWeight.ExtraBold)
+                }
+            }
+            item { SmallPill("‹ 설정", onClick = onBack) }
         }
     }
 }

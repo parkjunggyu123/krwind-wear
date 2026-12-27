@@ -19,6 +19,21 @@ class AppPrefs(context: Context) {
             sp.edit().putString(KEY_FACE, value).apply()
         }
 
+    /** 기록 화면에 보여 줄 수치 (자리 순서대로). 고른 적이 없으면 기본값. */
+    fun slotsFor(face: String): List<String> {
+        val def = when (face) {
+            "bigspeed" -> listOf("max", "avg")
+            "pro" -> listOf("max", "avg", "dist", "foilPct")
+            // 심박 센서가 꺼져 있으면 빈칸 대신 평균 속도
+            else -> listOf("elapsed", "max", if (hrOn) "hr" else "avg", "dist")
+        }
+        return def.mapIndexed { i, d -> sp.getString("slot_" + face + "_" + i, null) ?: d }
+    }
+
+    fun setSlot(face: String, index: Int, metric: String) {
+        sp.edit().putString("slot_" + face + "_" + index, metric).apply()
+    }
+
     /** 속도 단위: kmh / kts (거리도 km / NM 로 함께 바뀐다) */
     var unit: String
         get() = sp.getString(KEY_UNIT, "kmh") ?: "kmh"

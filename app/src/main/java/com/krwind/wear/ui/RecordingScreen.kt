@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Sport
 import com.krwind.wear.data.Sports
-import com.krwind.wear.gps.KMH_FROM_KTS
 import com.krwind.wear.service.ACTION_PAUSE
 import com.krwind.wear.service.ACTION_RESUME
 import com.krwind.wear.service.ACTION_STOP
@@ -70,9 +69,6 @@ import com.krwind.wear.util.Ambient
 import com.krwind.wear.util.Format
 import kotlinx.coroutines.delay
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.sin
 
 private val FACE_KEYS = listOf("classic", "bigspeed", "pro")
 private const val PAGE_CLASSIC = "classic"
@@ -188,9 +184,8 @@ fun RecordingScreen(
                 userScrollEnabled = !locked
             ) { page ->
                 when (pages[page]) {
-                    PAGE_CLASSIC -> ClassicFace(live, unit)
-                    PAGE_BIGSPEED -> BigSpeedFace(live, unit)
-                    PAGE_PRO -> ProFace(live, unit)
+                    PAGE_CLASSIC, PAGE_BIGSPEED, PAGE_PRO ->
+                        RecordFace(pages[page], live, unit, remember(pages[page]) { prefs.slotsFor(pages[page]) }, locked)
                     PAGE_BEST -> BestSpeedsPage(live, unit)
                     PAGE_PADDLE -> PaddleFace(live)
                     PAGE_PADDLE2 -> PaddleDetailPage(live)
@@ -210,10 +205,9 @@ fun RecordingScreen(
                 }
             }
 
-            if (!locked) PagerDots(
+            if (!locked && pages[pagerState.currentPage] != PAGE_BIGSPEED) PagerDots(
                 count = pages.size,
                 current = pagerState.currentPage,
-                onLight = pages[pagerState.currentPage] == PAGE_BIGSPEED,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 5.dp)
@@ -400,166 +394,8 @@ private fun AmbientFace(live: LiveState, unit: String) {
     }
 }
 
-/** GPS 를 찾는 동안에는 0.0 대신 -- (멈춘 것과 헷갈리지 않게). */
-private fun speedOrDash(live: LiveState, unit: String): String =
-    if (live.gpsLost && !live.paused) "--" else Format.speedText(live.speedKts, unit)
-
-/** 속도 아래 한 줄: 일시정지 > GPS 찾는 중 > 포일링 > 단위 */
-private fun statusLine(live: LiveState, unit: String): String = when {
-    live.paused -> "일시정지"
-    live.gpsLost -> "GPS 찾는 중…"
-    live.speedKts >= 8f && Sports.byKey(live.sportKey).foilSport -> Format.unitLabel(unit) + " · 포일링"
-    else -> Format.unitLabel(unit)
-}
-
-private fun statusColor(live: LiveState): Color = when {
-    live.paused || live.gpsLost -> KW.Amber
-    live.speedKts >= 8f && Sports.byKey(live.sportKey).foilSport -> KW.Teal
-    else -> KW.TextMid
-}
-
-private fun headingOrDash(live: LiveState): String =
-    if (live.gpsLost) "방향 --" else Format.headingKo(live.headingDeg)
-
-// ---------------------------------------------------------------------------- 얼굴 1 · 클래식
-
-@Composable
-private fun ClassicFace(live: LiveState, unit: String) {
-    val speedColor = if (live.paused) KW.TextDim else SpeedColors.atKts(live.speedKts)
-    val curKmh = live.speedKts * KMH_FROM_KTS.toFloat()
-    val maxKmh = live.maxKts * KMH_FROM_KTS.toFloat()
-    val scale = max(30f, ((maxKmh * 1.2f) / 10f).toInt() * 10f + 10f)
-    val frac = (curKmh / scale).coerceIn(0f, 1f)
-    val maxFrac = (maxKmh / scale).coerceIn(0f, 1f)
-    val sp = speedOrDash(live, unit)
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val stroke = w * 0.06f
-            val inset = stroke * 0.5f + w * 0.012f
-            val topLeft = Offset(inset, inset)
-            val arcSize = Size(w - inset * 2f, h - inset * 2f)
-            val startAngle = 135f
-            val sweep = 270f
-
-            // 배경 트랙
-            drawArc(
-                color = KW.BorderSoft,
-                startAngle = startAngle,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
-            )
-            // 현재 속도 아크 (Windguru 색)
-            if (frac > 0.004f) {
-                drawArc(
-                    color = speedColor,
-                    startAngle = startAngle,
-                    sweepAngle = sweep * frac,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-            }
-            // 세션 최고 속도 눈금 (빨간 점)
-            if (live.maxKts > 0.5f) {
-                val ang = Math.toRadians((startAngle + sweep * maxFrac).toDouble())
-                val cx = w / 2f
-                val cy = h / 2f
-                val r = (w - inset * 2f) / 2f
-                val px = cx + (r * cos(ang)).toFloat()
-                val py = cy + (r * sin(ang)).toFloat()
-                drawCircle(color = KW.Red, radius = stroke * 0.36f, center = Offset(px, py))
-            }
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            WText(Format.elapsed(live.elapsedSec), color = KW.Sky, size = 17.sp, weight = FontWeight.Bold)
-            WText(sp, color = KW.Text, size = fitSp(sp, 146f, 66f), weight = FontWeight.Black)
-            WText(statusLine(live, unit), color = statusColor(live), size = 14.sp, weight = FontWeight.Bold)
-            WText(
-                "최고 " + Format.speedText(live.maxKts, unit) + (if (live.hrBpm > 0) "  ♥" + live.hrBpm else ""),
-                color = KW.Red,
-                size = 17.sp,
-                weight = FontWeight.ExtraBold
-            )
-            WText(headingOrDash(live), color = KW.TextMid, size = 13.sp, weight = FontWeight.Bold)
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------- 얼굴 2 · 초대형 스피드
-
-/** 화면 전체가 하얀 판 — 햇빛 아래에서도 숫자만 크게 보인다. */
-@Composable
-private fun BigSpeedFace(live: LiveState, unit: String) {
-    val sp = speedOrDash(live, unit)
-    val waiting = live.paused || live.gpsLost
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (waiting) Color(0xFFFFE08A) else Color.White)
-            .padding(bottom = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        WText(Format.elapsed(live.elapsedSec), color = KW.Black, size = 22.sp, weight = FontWeight.ExtraBold)
-        WText(sp, color = KW.Black, size = fitSp(sp, 170f, 78f), weight = FontWeight.Black)
-        WText(statusLine(live, unit), color = Color(0xFF0B4F92), size = 18.sp, weight = FontWeight.Black)
-        val hr = if (live.hrBpm > 0) " ♥" + live.hrBpm else ""
-        WText("최고 " + Format.speedText(live.maxKts, unit) + hr, color = Color(0xFFC41E12), size = 22.sp, weight = FontWeight.Black)
-    }
-}
-
-// ---------------------------------------------------------------------------- 얼굴 3 · 한눈에
-
-/** 위 절반은 속도, 아래는 화면 끝까지 닿는 칸. */
-@Composable
-private fun ProFace(live: LiveState, unit: String) {
-    val sp = speedOrDash(live, unit)
-    val spColor = if (live.paused || live.gpsLost) KW.TextMid else SpeedColors.atKts(live.speedKts)
-
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(GAP)) {
-        TopHalf(height = 104) {
-            WText(Format.elapsed(live.elapsedSec), color = KW.Text, size = 17.sp, weight = FontWeight.ExtraBold)
-            WText(sp, color = spColor, size = fitSp(sp, 164f, 50f), weight = FontWeight.Black)
-            WText(statusLine(live, unit), color = statusColor(live), size = 14.sp, weight = FontWeight.Bold)
-        }
-        CellRow(Modifier.height(48.dp)) {
-            Cell("최고", Format.speedText(live.maxKts, unit), KW.Orange, 46f, 24f, Modifier.weight(1f), start = 12)
-            Cell(if (unit == "kmh") "거리 km" else "거리 NM", distNumber(live.distM, unit), KW.Text, 58f, 24f, Modifier.weight(1f))
-            Cell("평균", Format.speedText(live.avgKts, unit), KW.Text, 46f, 24f, Modifier.weight(1f), end = 12)
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .background(CELL)
-                .padding(top = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // 포일 종목은 떠서 간 비율, 나머지는 진행 방향
-            WText(
-                if (Sports.byKey(live.sportKey).foilSport) "포일링 " + live.foilPct + "%" else headingOrDash(live),
-                color = KW.Teal,
-                size = 17.sp,
-                weight = FontWeight.ExtraBold
-            )
-            if (live.hrBpm > 0) WText("♥ " + live.hrBpm, color = KW.TextMid, size = 13.sp, weight = FontWeight.Bold)
-        }
-    }
-}
-
 private val GAP = 2.dp
 private val CELL = Color(0xFF16293A)
-
-private fun distNumber(distM: Double, unit: String): String =
-    String.format(Locale.US, "%.2f", if (unit == "kmh") distM / 1000.0 else distM / 1852.0)
 
 @Composable
 private fun TopHalf(height: Int, content: @Composable ColumnScope.() -> Unit) {
