@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KR-WIND 워치 앱 개인정보 처리방침</title>
+<style>
+  body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; line-height: 1.7; color: #14202a; }
+  h1 { font-size: 1.45rem; } h2 { font-size: 1.1rem; margin-top: 1.8rem; border-bottom: 1px solid #d8e2ea; padding-bottom: 4px; }
+  .meta { color: #5b7082; font-size: .9rem; } code { background: #eef4f8; padding: 1px 5px; border-radius: 4px; }
+  ul { padding-left: 1.3em; }
+</style>
+</head>
+<body>
+<h1>KR-WIND 워치 앱 개인정보 처리방침</h1>
+<p class="meta">시행일: 2026년 12월 27일 · 적용 대상: Wear OS 앱 <code>KR-WIND</code> (패키지 <code>com.krwind.wear</code>)</p>
+
+<p>KR-WIND(이하 "앱")는 윈드서핑 · 윈드포일 · 윙포일 · SUP · 서핑 등 수상 스포츠의 GPS 기록을 갤럭시 워치에서 측정·저장하는 앱입니다. 앱은 이용자의 개인정보를 최소한으로만 사용하며, 수집한 정보를 개발자나 제3자에게 전송하지 않습니다.</p>
+
+<h2>1. 사용하는 기기 정보(권한)</h2>
+<ul>
+  <li><strong>위치 정보(정확한 위치)</strong>: 기록을 시작한 동안에만 GPS 로 속도 · 거리 · 궤적을 측정합니다. 데이터는 워치 기기의 앱 전용 저장소에만 저장됩니다.</li>
+  <li><strong>신체 센서(심박)</strong>: 설정에서 심박 표시를 켠 경우에만 기록 중 심박수를 측정하며, 역시 워치 안에만 저장됩니다.</li>
+  <li><strong>가속도계 · 자이로스코프</strong>: 패들 종목(SUP · 카약 · 서프스키 · 조정)의 스트로크를 세는 데만 기록 중에 사용합니다. 원시 센서 파형은 저장하지 않습니다.</li>
+  <li><strong>알림 · 진동</strong>: 기록 중 상태 표시와 최고 속도 알림에 사용합니다.</li>
+</ul>
+
+<h2>2. 저장하는 정보와 위치</h2>
+<ul>
+  <li>기록 세션의 GPS 궤적(GPX), 속도 · 거리 · 요약 통계, 심박(켠 경우), 스트로크/파도 통계는 <strong>워치 기기의 앱 전용 폴더</strong>(<code>Android/data/com.krwind.wear/files/tracks</code>)와 앱 설정 저장소에만 저장됩니다.</li>
+  <li>앱은 계정 가입 · 로그인이 없으며, 이름 · 전화번호 · 이메일 같은 개인 식별 정보를 수집하지 않습니다.</li>
+  <li>기록은 <strong>기기 밖으로 자동 전송되지 않습니다.</strong> 이용자가 직접 파일을 내보내지 않는 한 개발자는 기록에 접근할 수 없습니다.</li>
+</ul>
+
+<h2>3. 제3자 제공 · 광고 · 분석</h2>
+<ul>
+  <li>수집한 정보를 판매 · 공유 · 제3자에게 제공하지 않습니다.</li>
+  <li>광고 SDK, 사용 분석(트래픽) 도구를 포함하지 않습니다.</li>
+  <li>위치 측정에는 Google Play 서비스의 위치 라이브러리(FusedLocationProviderClient)를 기기 안에서만 사용합니다.</li>
+</ul>
+
+<h2>4. 보관 기간과 삭제</h2>
+<ul>
+  <li>기록은 이용자가 앱의 활동 기록에서 지우거나, 앱 데이터를 삭제하거나, 앱을 삭제할 때까지 워치에 남습니다.</li>
+  <li>앱을 삭제하면 워치 안의 기록 · 설정도 함께 삭제됩니다.</li>
+</ul>
+
+<h2>5. 이용자의 선택</h2>
+<ul>
+  <li>위치 권한을 허용하지 않으면 기록 기능을 사용할 수 없습니다(다른 기능은 읽기 전용 기록 확인만 가능).</li>
+  <li>심박 센서는 설정에서 켜고 끌 수 있으며 기본값은 꺼짐입니다.</li>
+</ul>
+
+<h2>6. 아동</h2>
+<p>앱은 만 13세 미만 아동을 대상으로 하지 않으며, 아동의 개인정보를 의도적으로 수집하지 않습니다.</p>
+
+<h2>7. 변경 안내</h2>
+<p>이 방침이 바뀌면 이 페이지에 변경 내용과 시행일을 올립니다.</p>
+
+<h2>8. 문의</h2>
+<p>개인정보 처리방침에 대한 문의는 GitHub 저장소 <a href="https://github.com/parkjunggyu123/krwind-wear/issues">github.com/parkjunggyu123/krwind-wear/issues</a> 에 남겨 주세요.</p>
+</body>
+</html>

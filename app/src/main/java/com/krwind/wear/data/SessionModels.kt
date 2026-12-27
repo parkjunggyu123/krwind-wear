@@ -10,6 +10,39 @@ data class BestSpeeds(
     val best500mKts: Float? = null
 )
 
+/**
+ * 패들 종목(SUP · Kayak · Surfski · Rowing) 전용 통계.
+ *  페이스는 모두 초/km (5:58 → 358f), 속도는 km/h.
+ *  스트로크는 워치 가속도 · 자이로 센서 피크 감지(0.3초 미만 노이즈 제외)로 센 값이다.
+ */
+data class PaddleStats(
+    val strokes: Int = 0,
+    val avgSpm: Float = 0f,
+    val maxSpm: Float = 0f,
+    val distPerStrokeM: Double = 0.0,
+    val movingSec: Long = 0L,
+    val movingDistM: Double = 0.0,
+    val avgPaceSecPerKm: Float? = null,
+    val movingPaceSecPerKm: Float? = null,
+    val bestPaceSecPerKm: Float? = null,
+    val avgKmh: Float = 0f,
+    val movingKmh: Float = 0f,
+    val maxKmh: Float = 0f
+)
+
+/**
+ * 서핑/파도 종목(Surf · SUPFoil · ProneFoil · Wakesurf) 전용 통계.
+ *  파도 = 최고 속도의 42% 이상(최소 7.5 km/h)으로 5초 · 25m 이상 이어진 구간.
+ */
+data class SurfStats(
+    val waves: Int = 0,
+    val longestWaveM: Double = 0.0,
+    val longestWaveSec: Float = 0f,
+    val maxKmh: Float = 0f,
+    val surfSec: Float = 0f,
+    val sessionSec: Long = 0L
+)
+
 /** 저장된 세션 1건의 요약 (tracks/index.json 에 들어간다). */
 data class SessionSummary(
     val id: String,
@@ -27,7 +60,9 @@ data class SessionSummary(
     val trimNote: String?,
     val best: BestSpeeds,
     val pointCount: Int,
-    val gpxFileName: String
+    val gpxFileName: String,
+    val paddle: PaddleStats? = null,
+    val surf: SurfStats? = null
 ) {
     val distNm: Double get() = distM / 1852.0
     val distKm: Double get() = distM / 1000.0

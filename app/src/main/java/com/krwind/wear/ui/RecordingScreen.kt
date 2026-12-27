@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Sport
+import com.krwind.wear.data.Sports
 import com.krwind.wear.gps.KMH_FROM_KTS
 import com.krwind.wear.service.ACTION_PAUSE
 import com.krwind.wear.service.ACTION_RESUME
@@ -51,17 +52,43 @@ import com.krwind.wear.service.LiveState
 import com.krwind.wear.service.sendKrWindAction
 import com.krwind.wear.util.Format
 import kotlinx.coroutines.delay
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
 private val FACE_KEYS = listOf("classic", "bigspeed", "pro")
-private const val PAGE_COUNT = 5   // 0 클래식 · 1 초대형 · 2 프로 · 3 베스트 · 4 컨트롤
+private const val PAGE_CLASSIC = "classic"
+private const val PAGE_BIGSPEED = "bigspeed"
+private const val PAGE_PRO = "pro"
+private const val PAGE_BEST = "best"
+private const val PAGE_PADDLE = "paddle"
+private const val PAGE_SURF = "surf"
+private const val PAGE_CONTROLS = "controls"
+
+/**
+ * 스와이프 페이지 순서.
+ *  기본: 클래식 · 초대형 · 프로 · 베스트 · 컨트롤 (기존과 동일)
+ *  패들 종목(SUP · Kayak · Surfski · Rowing): + 패들(페이스 · spm · 스트로크)
+ *  서핑 종목(Surf · SUPFoil · ProneFoil · Wakesurf): + 서핑(파도)
+ */
+private fun pagesFor(sport: Sport): List<String> {
+    val out = ArrayList<String>(6)
+    out.add(PAGE_CLASSIC)
+    out.add(PAGE_BIGSPEED)
+    out.add(PAGE_PRO)
+    out.add(PAGE_BEST)
+    if (Sports.isPaddle(sport.key)) out.add(PAGE_PADDLE)
+    if (Sports.isSurfWave(sport.key)) out.add(PAGE_SURF)
+    out.add(PAGE_CONTROLS)
+    return out
+}
 
 /**
  * 3) 기록 화면 — HorizontalPager 로 좌우 스와이프:
- *     0 클래식 / 1 초대형 스피드 / 2 프로 데이터 / 3 롤링 베스트 / 4 2×2 컨트롤
+ *     0 클래식 / 1 초대형 스피드 / 2 프로 데이터 / 3 롤링 베스트 / (패들 · 서핑) / 컨트롤
  *    컨트롤: 종료 · 일시정지 · 화면 잠금(물방울 터치 잠금, 길게 눌러 해제) · 뒤로
+ *    패들 · 서핑 종목은 페이스 · 스트로크 / 파도 페이지가 자동으로 끼워지고 첫 화면이 된다.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -79,8 +106,15 @@ fun RecordingScreen(
     var locked by remember { mutableStateOf(false) }
     var everRecording by remember { mutableStateOf(live.recording) }
 
-    val startPage = FACE_KEYS.indexOf(prefs.faceStyle).let { if (it < 0) 0 else it }
-    val pagerState = rememberPagerState(initialPage = startPage, pageCount = { PAGE_COUNT })
+    val pages = remember(sport.key) { pagesFor(sport) }
+    val startPage = remember(sport.key) {
+        when {
+            Sports.isPaddle(sport.key) -> pages.indexOf(PAGE_PADDLE).coerceAtLeast(0)
+            Sports.isSurfWave(sport.key) -> pages.indexOf(PAGE_SURF).coerceAtLeast(0)
+            else -> FACE_KEYS.indexOf(prefs.faceStyle).let { if (it < 0) 0 else it }
+        }
+    }
+    val pagerState = rememberPagerState(initialPage = startPage, pageCount = { pages.size })
 
     LaunchedEffect(live.recording) {
         if (live.recording) {
@@ -118,11 +152,13 @@ fun RecordingScreen(
                 modifier = Modifier.fillMaxSize(),
                 userScrollEnabled = !locked
             ) { page ->
-                when (page) {
-                    0 -> ClassicFace(live, unit)
-                    1 -> BigSpeedFace(live, unit)
-                    2 -> ProFace(live, unit)
-                    3 -> BestSpeedsPage(live, unit)
+                when (pages[page]) {
+                    PAGE_CLASSIC -> ClassicFace(live, unit)
+                    PAGE_BIGSPEED -> BigSpeedFace(live, unit)
+                    PAGE_PRO -> ProFace(live, unit)
+                    PAGE_BEST -> BestSpeedsPage(live, unit)
+                    PAGE_PADDLE -> PaddleFace(live)
+                    PAGE_SURF -> SurfFace(live)
                     else -> ControlsPage(
                         live = live,
                         onEnd = { context.sendKrWindAction(ACTION_STOP) },
@@ -136,7 +172,7 @@ fun RecordingScreen(
             }
 
             PagerDots(
-                count = PAGE_COUNT,
+                count = pages.size,
                 current = pagerState.currentPage,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -499,6 +535,125 @@ private fun BestTile(label: String, kts: Float?, unit: String, modifier: Modifie
     ) {
         WText(label, color = KW.TextDim, size = 7.5.sp, weight = FontWeight.Bold)
         WText(Format.speedTextOrDash(v, unit), color = valueColor, size = 12.5.sp, weight = FontWeight.Black)
+    }
+}
+
+// ---------------------------------------------------------------------------- 패들 페이지 (SUP · 카약 · 서프스키 · 조정)
+
+@Composable
+private fun PaddleFace(live: LiveState) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 18.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        WText(
+            "패들 · 페이스" + (if (live.paused) " · 일시정지" else ""),
+            color = KW.Teal,
+            size = 8.sp,
+            weight = FontWeight.Bold
+        )
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            WText(
+                Format.pace(live.paceSecPerKm),
+                color = if (live.paused) KW.TextDim else KW.Text,
+                size = 26.sp,
+                weight = FontWeight.Black
+            )
+            WText(
+                "/km",
+                color = KW.TextDim,
+                size = 9.sp,
+                weight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+        }
+        WText(
+            "실시간 spm " + live.spm,
+            color = KW.Sky,
+            size = 8.5.sp,
+            weight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.width(150.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ProTile("평균 페이스", Format.pace(live.avgPaceSecPerKm), KW.Text, Modifier.weight(1f))
+            ProTile("이동 페이스", Format.pace(live.movingPaceSecPerKm), KW.Text, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(modifier = Modifier.width(150.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ProTile("최고 페이스", Format.pace(live.bestPaceSecPerKm), KW.Orange, Modifier.weight(1f))
+            ProTile("평균 spm", live.avgSpm.toString(), KW.Text, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(modifier = Modifier.width(150.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ProTile("총 스트로크", live.strokes.toString(), KW.Text, Modifier.weight(1f))
+            ProTile(
+                "스트로크당 거리",
+                if (live.distPerStrokeM > 0.0) String.format(Locale.US, "%.2f m", live.distPerStrokeM) else "—",
+                KW.Text,
+                Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------- 서핑 페이지 (Surf · SUPFoil · ProneFoil · Wakesurf)
+
+@Composable
+private fun SurfFace(live: LiveState) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = 20.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        WText(
+            "서핑 · 총 파도 수" + (if (live.paused) " · 일시정지" else ""),
+            color = KW.Teal,
+            size = 8.5.sp,
+            weight = FontWeight.Bold
+        )
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            WText(
+                live.waves.toString(),
+                color = if (live.inWave) KW.Sky else KW.Text,
+                size = 32.sp,
+                weight = FontWeight.Black
+            )
+            WText(
+                "개",
+                color = KW.TextDim,
+                size = 10.sp,
+                weight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 5.dp)
+            )
+        }
+        WText(
+            if (live.inWave) "🌊 파도 타는 중!" else "세션 타임 " + Format.elapsed(live.elapsedSec),
+            color = if (live.inWave) KW.Sky else KW.TextDim,
+            size = 8.sp,
+            weight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(5.dp))
+        Row(modifier = Modifier.width(150.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ProTile(
+                "가장 긴 파도",
+                if (live.longestWaveM > 0.0) Math.round(live.longestWaveM).toString() + " m" else "—",
+                KW.Text,
+                Modifier.weight(1f)
+            )
+            ProTile("최고 속도 km/h", Format.kmhText(live.maxKts), KW.Orange, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.width(150.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            ProTile("서핑 시간", Format.elapsed(live.surfSec), KW.Sky, Modifier.weight(1f))
+            ProTile("세션 타임", Format.elapsed(live.elapsedSec), KW.Text, Modifier.weight(1f))
+        }
     }
 }
 

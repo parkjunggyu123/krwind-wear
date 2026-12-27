@@ -51,6 +51,16 @@ object Sports {
     /** 미니앱 기본 즐겨찾기 (★ 윈드포일 · 윈드서핑(핀) · 윙포일) */
     val DEFAULT_FAVORITES: List<String> = listOf("Windfoil", "Windsurf", "Wingfoil")
 
+    /** 패들 종목 — 스트로크(spm · 총 스트로크 · 스트로크당 거리)와 페이스(/km)를 계산 · 표시한다. */
+    val PADDLE_KEYS: Set<String> = setOf("SUP", "Kayak", "Surfski", "Rowing")
+
+    /** 서핑/파도 종목 — 파도 라이딩 구간(총 파도 수 · 가장 긴 파도 · 서핑 시간)을 자동 감지한다. */
+    val SURF_WAVE_KEYS: Set<String> = setOf("Surf", "SUPFoil", "ProneFoil", "Wakesurf")
+
+    fun isPaddle(key: String?): Boolean = key != null && key in PADDLE_KEYS
+
+    fun isSurfWave(key: String?): Boolean = key != null && key in SURF_WAVE_KEYS
+
     fun byKey(key: String?): Sport = ALL.firstOrNull { it.key == key } ?: ALL[0]
 
     fun inCategory(category: SportCategory): List<Sport> = ALL.filter { it.category == category }

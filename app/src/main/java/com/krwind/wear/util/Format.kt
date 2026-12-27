@@ -27,6 +27,23 @@ object Format {
         if (unit == "kmh") String.format(Locale.US, "%.2fkm", distM / 1000.0)
         else String.format(Locale.US, "%.2fNM", distM / 1852.0)
 
+    /** 페이스(초/km) → "5:58" · 없거나 60분 초과면 "—" (패들 종목). */
+    fun pace(secPerKm: Float?): String {
+        if (secPerKm == null || secPerKm.isNaN() || secPerKm <= 0f || secPerKm > 3600f) return "—"
+        val s = Math.round(secPerKm)
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+    }
+
+    /** 페이스(초/km) → "5:58 /km" */
+    fun paceText(secPerKm: Float?): String = pace(secPerKm) + " /km"
+
+    /** 항상 km/h 숫자만 (서핑 요약 '최고 속도(km/h)'). */
+    fun kmhText(kts: Float): String = String.format(Locale.US, "%.1f", kts * KMH_FROM_KTS)
+
+    /** km/h 값을 설정 단위(km/h ↔ kts)로 표시. */
+    fun kmhAsUnit(kmh: Float, unit: String): String =
+        if (unit == "kmh") String.format(Locale.US, "%.1f", kmh) else String.format(Locale.US, "%.1f", kmh / KMH_FROM_KTS)
+
     fun elapsed(sec: Long): String {
         val s = if (sec < 0L) 0L else sec
         val h = s / 3600L

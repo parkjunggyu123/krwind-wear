@@ -81,10 +81,28 @@ object SessionStorage {
         sb.append("  <metadata>\n")
         sb.append("    <name>").append(escapeXml("KR-WIND " + summary.sportName + " " + trackName)).append("</name>\n")
         sb.append("    <time>").append(isoTime(summary.startTs)).append("</time>\n")
+        val extra = StringBuilder()
+        val p = summary.paddle
+        if (p != null) {
+            extra.append(", strokes ").append(p.strokes)
+                .append(", avgSpm ").append(fmt1(p.avgSpm))
+                .append(", distPerStrokeM ").append(fmt2(p.distPerStrokeM))
+            p.avgPaceSecPerKm?.let { extra.append(", avgPaceSecPerKm ").append(fmt1(it)) }
+            p.movingPaceSecPerKm?.let { extra.append(", movingPaceSecPerKm ").append(fmt1(it)) }
+            p.bestPaceSecPerKm?.let { extra.append(", bestPaceSecPerKm ").append(fmt1(it)) }
+        }
+        val sf = summary.surf
+        if (sf != null) {
+            extra.append(", waves ").append(sf.waves)
+                .append(", longestWaveM ").append(fmt2(sf.longestWaveM))
+                .append(", surfSec ").append(fmt1(sf.surfSec))
+                .append(", maxKmh ").append(fmt1(sf.maxKmh))
+        }
         sb.append("    <desc>").append(
             escapeXml(
                 "max " + fmt1(summary.maxKts) + " kts, avg " + fmt1(summary.avgKts) + " kts, dist " +
-                    fmt2(summary.distNm) + " NM, foil " + summary.foilPct + "%, elapsed " + summary.elapsedSec + " s"
+                    fmt2(summary.distNm) + " NM, foil " + summary.foilPct + "%, elapsed " + summary.elapsedSec + " s" +
+                    extra.toString()
             )
         ).append("</desc>\n")
         sb.append("  </metadata>\n")
@@ -164,6 +182,34 @@ object SessionStorage {
         putOptFloat(o, "best500mKts", s.best.best500mKts)
         o.put("pointCount", s.pointCount)
         o.put("gpxFile", s.gpxFileName)
+
+        // 패들 종목 통계 (SUP · Kayak · Surfski · Rowing)
+        val p = s.paddle
+        if (p != null) {
+            o.put("strokes", p.strokes)
+            o.put("avgSpm", p.avgSpm.toDouble())
+            o.put("maxSpm", p.maxSpm.toDouble())
+            o.put("distPerStrokeM", p.distPerStrokeM)
+            o.put("movingSec", p.movingSec)
+            o.put("movingDistM", p.movingDistM)
+            putOptFloat(o, "avgPaceSecPerKm", p.avgPaceSecPerKm)
+            putOptFloat(o, "movingPaceSecPerKm", p.movingPaceSecPerKm)
+            putOptFloat(o, "bestPaceSecPerKm", p.bestPaceSecPerKm)
+            o.put("avgKmh", p.avgKmh.toDouble())
+            o.put("movingKmh", p.movingKmh.toDouble())
+            o.put("maxKmh", p.maxKmh.toDouble())
+        }
+
+        // 서핑/파도 종목 통계 (Surf · SUPFoil · ProneFoil · Wakesurf)
+        val sf = s.surf
+        if (sf != null) {
+            o.put("waves", sf.waves)
+            o.put("longestWaveM", sf.longestWaveM)
+            o.put("longestWaveSec", sf.longestWaveSec.toDouble())
+            o.put("surfMaxKmh", sf.maxKmh.toDouble())
+            o.put("surfSec", sf.surfSec.toDouble())
+            o.put("sessionSec", sf.sessionSec)
+        }
         return o
     }
 
@@ -201,7 +247,29 @@ object SessionStorage {
                 best500mKts = optFloatOrNull(o, "best500mKts")
             ),
             pointCount = o.optInt("pointCount", 0),
-            gpxFileName = o.optString("gpxFile", "")
+            gpxFileName = o.optString("gpxFile", ""),
+            paddle = if (o.has("strokes")) PaddleStats(
+                strokes = o.optInt("strokes", 0),
+                avgSpm = o.optDouble("avgSpm", 0.0).toFloat(),
+                maxSpm = o.optDouble("maxSpm", 0.0).toFloat(),
+                distPerStrokeM = o.optDouble("distPerStrokeM", 0.0),
+                movingSec = o.optLong("movingSec", 0L),
+                movingDistM = o.optDouble("movingDistM", 0.0),
+                avgPaceSecPerKm = optFloatOrNull(o, "avgPaceSecPerKm"),
+                movingPaceSecPerKm = optFloatOrNull(o, "movingPaceSecPerKm"),
+                bestPaceSecPerKm = optFloatOrNull(o, "bestPaceSecPerKm"),
+                avgKmh = o.optDouble("avgKmh", 0.0).toFloat(),
+                movingKmh = o.optDouble("movingKmh", 0.0).toFloat(),
+                maxKmh = o.optDouble("maxKmh", 0.0).toFloat()
+            ) else null,
+            surf = if (o.has("waves")) SurfStats(
+                waves = o.optInt("waves", 0),
+                longestWaveM = o.optDouble("longestWaveM", 0.0),
+                longestWaveSec = o.optDouble("longestWaveSec", 0.0).toFloat(),
+                maxKmh = o.optDouble("surfMaxKmh", 0.0).toFloat(),
+                surfSec = o.optDouble("surfSec", 0.0).toFloat(),
+                sessionSec = o.optLong("sessionSec", 0L)
+            ) else null
         )
     }
 }

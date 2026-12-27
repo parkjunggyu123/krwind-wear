@@ -75,6 +75,11 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private var hrSensor: Sensor? = null
     private var hrRegistered = false
 
+    // 패들 종목(SUP · Kayak · Surfski · Rowing) 스트로크 감지용 — 패들 종목일 때만 등록한다(배터리)
+    private var accelSensor: Sensor? = null
+    private var gyroSensor: Sensor? = null
+    private var motionRegistered = false
+
     override fun onCreate() {
         super.onCreate()
         prefs = AppPrefs(this)
@@ -98,6 +103,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
     override fun onDestroy() {
         stopLocationUpdates()
         stopHeartRate()
+        stopMotion()
         tickerJob?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -143,6 +149,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
         startLocationUpdates()
         startTicker()
         startHeartRateIfEnabled()
+        startMotionIfPaddle(sp)
     }
 
     private fun pauseRecording() {
@@ -174,6 +181,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
         recording = false
         stopLocationUpdates()
         stopHeartRate()
+        stopMotion()
         tickerJob?.cancel()
 
         // 보류 중이던 마지막 포인트 확정
@@ -298,7 +306,22 @@ class RecordingForegroundService : Service(), SensorEventListener {
                 best100m = snap.best.best100mKts,
                 best500m = snap.best.best500mKts,
                 gpsAccM = snap.gpsAccM,
-                pointsCount = snap.pointsCount
+                pointsCount = snap.pointsCount,
+                strokes = snap.strokes,
+                spm = snap.spm,
+                avgSpm = snap.avgSpm,
+                distPerStrokeM = snap.distPerStrokeM,
+                paceSecPerKm = snap.paceSecPerKm ?: 0f,
+                avgPaceSecPerKm = snap.avgPaceSecPerKm ?: 0f,
+                movingPaceSecPerKm = snap.movingPaceSecPerKm ?: 0f,
+                bestPaceSecPerKm = snap.bestPaceSecPerKm,
+                movingKts = snap.movingKts,
+                waves = snap.waves,
+                longestWaveM = snap.longestWaveM,
+                surfSec = snap.surfSec,
+                inWave = snap.inWave,
+                isPaddle = snap.isPaddle,
+                isSurf = snap.isSurf
             )
         }
     }
@@ -346,16 +369,59 @@ class RecordingForegroundService : Service(), SensorEventListener {
         hrRegistered = false
     }
 
+    // ------------------------------------------------------------------ motion (paddle strokes)
+
+    /** 패들 종목에서만 가속도계 · 자이로를 등록한다 (SENSOR_DELAY_GAME = 20 ms). */
+    private fun startMotionIfPaddle(sp: Sport) {
+        if (!Sports.isPaddle(sp.key)) return
+        val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+        accelSensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        gyroSensor = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        if (accelSensor == null && gyroSensor == null) return
+        try {
+            accelSensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+            gyroSensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+            motionRegistered = true
+        } catch (_: Exception) {
+            motionRegistered = false
+        }
+    }
+
+    private fun stopMotion() {
+        if (!motionRegistered) return
+        val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        try {
+            accelSensor?.let { sm?.unregisterListener(this, it) }
+            gyroSensor?.let { sm?.unregisterListener(this, it) }
+        } catch (_: Exception) {
+        }
+        motionRegistered = false
+        accelSensor = null
+        gyroSensor = null
+    }
+
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null) return
-        if (event.sensor.type != Sensor.TYPE_HEART_RATE) return
-        val values = event.values
-        if (values.isEmpty()) return
-        val v = values[0]
-        if (v > 30f && v < 240f) {
-            val bpm = v.toInt()
-            tracker?.setHr(bpm)
-            RecordingStateHolder.update { it.copy(hrBpm = bpm) }
+        val values = event.values ?: return
+        when (event.sensor.type) {
+            Sensor.TYPE_HEART_RATE -> {
+                if (values.isEmpty()) return
+                val v = values[0]
+                if (v > 30f && v < 240f) {
+                    val bpm = v.toInt()
+                    tracker?.setHr(bpm)
+                    RecordingStateHolder.update { it.copy(hrBpm = bpm) }
+                }
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                if (values.size < 3) return
+                // SensorEvent.timestamp 는 ns 부팅 후 시간 — SystemClock.elapsedRealtime 과 같은 기준
+                tracker?.onAccel(values[0], values[1], values[2], event.timestamp / 1_000_000L)
+            }
+            Sensor.TYPE_GYROSCOPE -> {
+                if (values.size < 3) return
+                tracker?.onGyro(values[0], values[1], values[2], event.timestamp / 1_000_000L)
+            }
         }
     }
 

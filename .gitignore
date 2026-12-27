@@ -10,3 +10,9 @@
 .cxx/
 *.apk
 *.aab
+
+# ---- 서명 키 · 비밀번호: 절대 커밋하지 않는다 ----
+keystore.properties
+upload-keystore.jks
+*.jks
+*.keystore

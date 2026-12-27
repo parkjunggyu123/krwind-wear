@@ -3,6 +3,9 @@
 > **진짜 Wear OS 앱 프로젝트입니다.** Kotlin + Jetpack Compose(Wear) + 실제 GPS(FusedLocationProviderClient)로 만든
 > **KR-WIND** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
+>
+> **v1.1.0 (versionCode 2)** — SUP·패들 스트로크/페이스와 서핑 파도 지표 추가 + Play 스토어 업로드용 `.aab` 빌드 준비.
+> 플레이스토어 **내부 테스트**로 워치에 설치하는 방법은 **[`PLAYSTORE_업로드_가이드.md`](PLAYSTORE_업로드_가이드.md)** 를 보세요.
 
 ---
 
@@ -146,6 +149,30 @@ Android/data/com.krwind.wear/files/tracks/
 - **진동**: 최소 속도 이상에서 세션 최고 경신 시(쿨다운 5초, 0.3kts 히스테리시스), PB면 "PB 갱신!" — `VibrationEffect.createWaveform` (길이×횟수, 간격 120ms, 진폭 1..255)
 - **자동 트림 감지**: 34kts(≈62km/h) 이상이 20초 넘게 이어지면 "차량 이동 등 지속 고속 구간 · 트림 권장" 메모를 기록에 남김
 
+### 패들 종목 — `SUP` · `Kayak` · `Surfski` · `Rowing` (`StrokeDetector.kt` · `PaddleStatsCalculator.kt`)
+| 항목 | 규칙 |
+|---|---|
+| 스트로크 감지 | 가속도계 합성 크기 \|a\| 와 자이로 크기 \|ω\| 를 각각 느린 EMA(기준 자세) 대비 편차로 바꿔 피크 감지 (가속도 1.2 m/s² · 자이로 1.2 rad/s 이상 → 최고점의 절반 아래로 내려오면 1회). 두 채널 중 먼저 완성된 피크 하나만 인정 |
+| 노이즈 필터 | **0.3초(300ms) 미만 간격 피크는 버림** (최대 200 spm) · 6초 넘게 쉬면 새 구간 |
+| 실시간 spm | 최근 스트로크 간격 최대 5개의 평균 → 60 ÷ 평균 간격. 3.5초 넘게 조용하면 0 |
+| 평균 spm | 총 스트로크 ÷ 이동 시간(분) — 이동 = 속도 ≥ 1.0 km/h |
+| 총 스트로크 · 스트로크당 거리 | 센서로 센 총 스트로크 · 전체 거리(m) ÷ 총 스트로크 |
+| 페이스 (`/km`) | **평균** = 경과 시간 ÷ 거리(km) · **이동** = 움직인 시간 ÷ 그때 이동 거리 · **최고** = 가장 빠른 30초 롤링 창(창 60% 이상 · 20m 이상) |
+| 실시간 페이스 | 최근 5개 GPS 속도 평균 → 0.8 km/h 미만이면 `—` |
+| 기록 화면 | 패들 페이지가 **첫 화면**: 실시간 페이스 · 실시간 spm · 평균 페이스 · 이동 페이스 · 최고 페이스 · 평균 spm · 총 스트로크 · 스트로크당 거리 |
+| 종료 요약 | 활동 기록 맨 위 요약 카드 + `index.json` · GPX `<desc>` 에 저장 |
+
+### 서핑/파도 종목 — `Surf` · `SUPFoil` · `ProneFoil` · `Wakesurf` (`WaveDetector.kt`)
+| 항목 | 규칙 |
+|---|---|
+| 파도 시작 | 속도 ≥ max(7.5, 최고 속도 × **0.42**) km/h |
+| 파도 유지(히스테리시스) | 하한 = 상한 × 0.78 — 하한 아래로 **2샘플 연속** 떨어지면 종료 (GPS 공백이면 즉시 종료) |
+| 최소 조건 | **5초 미만 또는 25m 미만은 파도로 세지 않음** · 세션 최고 속도 8 km/h 미만이면 파도 0개 |
+| 기록 화면 | 서핑 페이지가 **첫 화면**: 총 파도 수 · 가장 긴 파도(m) · 최고 속도(km/h) · 서핑 시간 · 세션 타임 · "🌊 파도 타는 중!" 표시 |
+| 종료 요약 | 활동 기록 맨 위 요약 카드: **총 파도 수 · 가장 긴 파도(m) · 최고 속도(km/h) · 서핑 시간 · 세션 타임** |
+
+> 나머지 종목(윈드포일 · 윈드서핑 · 윙포일 · 카이트 …)의 계산과 AMOLED 검정 3종 화면(클래식 · 초대형 · 프로)은 **이전과 똑같습니다**.
+
 ---
 
 ## 프로젝트 구성
@@ -153,10 +180,14 @@ Android/data/com.krwind.wear/files/tracks/
 ```
 krwind-wear/
 ├── README_설치방법.md
+├── PLAYSTORE_업로드_가이드.md              ← Play 스토어 내부 테스트 배포(.aab · 키스토어 · Secrets)
+├── keystore.properties.example             ← 로컬 릴리스 서명 예시 (실제 비밀번호 파일은 커밋 금지)
 ├── settings.gradle.kts / build.gradle.kts / gradle.properties
+├── docs/  privacy.html · index.html       ← 개인정보 처리방침 · GitHub Pages 용
+│        · github-workflow-build-apk.yml   ← Play AAB 잡이 추가된 새 워크플로 (웹 UI에서 교체)
 ├── .github/workflows/build-apk.yml        ← GitHub Actions 워크플로 (Gradle 8.7 · JDK 17 → app-debug.apk → Artifact)
 └── app/
-    ├── build.gradle.kts                   ← AGP 8.5.2 · Kotlin 1.9.24 · Compose Compiler 1.5.14 · compileSdk 34 / minSdk 30
+    ├── build.gradle.kts                   ← AGP 8.6.1 · Kotlin 1.9.24 · Compose Compiler 1.5.14 · compileSdk 35 / targetSdk 35 / minSdk 30 · release 서명 설정
     └── src/main/
         ├── AndroidManifest.xml            ← 워치 standalone, 위치·심박·진동·알림·Foreground Service(location)
         ├── res/drawable/
@@ -167,6 +198,7 @@ krwind-wear/
             ├── MainActivity.kt · KrWindApp.kt        ← 화면 전환(종목 → GPS → 기록 → 기록/설정)
             ├── data/  Sport.kt · AppPrefs.kt · SessionModels.kt · SessionStorage.kt (GPX 1.1 + index.json)
             ├── gps/   GpsFilter.kt · BestSpeeds.kt · LiveSessionTracker.kt
+            │          · StrokeDetector.kt · PaddleStatsCalculator.kt · WaveDetector.kt (v1.1.0)
             ├── service/ RecordingForegroundService.kt · RecordingStateHolder.kt
             ├── ui/    SportPickerScreen · GpsReadyScreen · RecordingScreen · HistoryScreen · SettingsScreen
             │          · SpeedColor · Theme · Components
@@ -176,19 +208,20 @@ krwind-wear/
 ### 버전 (호환성 검증 완료 조합)
 | 항목 | 버전 |
 |---|---|
-| Android Gradle Plugin | 8.5.2 (Gradle 8.7 · JDK 17 필요 — 워크플로에서 자동 설치) |
+| Android Gradle Plugin | 8.6.1 (Gradle 8.7 · JDK 17 필요 — 워크플로에서 자동 설치) |
 | Kotlin / Compose Compiler | 1.9.24 / 1.5.14 (공식 짝) |
 | Compose BOM | 2024.06.00 (ui·foundation·runtime 1.6.8) |
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
-| compileSdk / targetSdk / minSdk | 34 / 34 / 30 (Wear OS 3.0+) |
+| compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
+| 앱 버전 | versionCode **2** · versionName **1.1.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **KR-WIND** |
 
 ---
 
 ## 자주 묻는 질문
 
-- **설치한 앱이 Play 스토어 앱이 아닌데 괜찮나요?** — 네. `app-debug.apk`는 디버그 서명 테스트 빌드입니다. 본인 워치에 직접 설치해 쓰는 용도로는 문제없고, 나중에 스토어 배포를 하려면 release 서명 빌드가 따로 필요합니다.
+- **설치한 앱이 Play 스토어 앱이 아닌데 괜찮나요?** — 네. `app-debug.apk`는 디버그 서명 테스트 빌드입니다. v1.1.0 부터는 **플레이스토어 내부 테스트**로 설치할 수 있도록 `bundleRelease`(서명된 `.aab`) 설정과 워크플로가 준비되어 있습니다 → [`PLAYSTORE_업로드_가이드.md`](PLAYSTORE_업로드_가이드.md).
 - **Actions 탭에 워크플로가 안 보여요** — `.github/workflows/build-apk.yml`이 저장소에 올라갔는지 확인하세요. Fork한 저장소라면 Actions 탭의 "I understand my workflows, go ahead and enable them" 버튼을 누르면 됩니다.
 - **`gradlew` 파일이 없는데요?** — 의도된 것입니다. 워크플로가 `gradle/actions/setup-gradle`로 **Gradle 8.7을 자동 설치**한 뒤 `gradle :app:assembleDebug`를 실행하므로 `gradlew`/`gradle-wrapper.jar`가 필요 없습니다.
 - **워치에서 "위치 권한" 팝업이 안 떠요** — 워치 **설정 → 앱 → 권한 → KR-WIND → 위치**에서 직접 허용하세요.
