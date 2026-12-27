@@ -109,8 +109,9 @@ class WaveDetector(
         closeRun()
     }
 
-    fun buildStats(sessionSec: Long): SurfStats {
-        closeRun()
+    /** finish = false 면 타고 있는 파도를 닫지 않고 지금까지의 값만 돌려준다 (중간 저장용). */
+    fun buildStats(sessionSec: Long, finish: Boolean = true): SurfStats {
+        if (finish) closeRun()
         if (maxKmh < minSessionMaxKmh) {
             return SurfStats(maxKmh = maxKmh, sessionSec = sessionSec)
         }

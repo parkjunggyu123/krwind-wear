@@ -50,6 +50,12 @@ import java.util.Locale
 fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+private fun gpsQuality(accM: Float): String = when {
+    accM <= 12f -> "수신 양호"
+    accM <= 25f -> "조금만 기다려 주세요"
+    else -> "하늘이 트인 곳으로"
+}
+
 /**
  * 2) GPS 준비 화면 — FusedLocationProviderClient 실시간 정확도(m)를 보여 주고,
  *    준비되면 GO 버튼으로 기록(Foreground Service)을 시작한다.
@@ -214,7 +220,7 @@ fun GpsReadyScreen(
                 val detailText = when {
                     errorMsg.isNotBlank() -> errorMsg
                     !hasLocationPerm -> "GO 를 누르면 권한을 요청합니다"
-                    accM != null -> String.format(Locale.US, "정확도 ±%.0f m · 수신 양호", accM ?: 0f)
+                    accM != null -> String.format(Locale.US, "정확도 ±%.0f m · ", accM ?: 0f) + gpsQuality(accM ?: 0f)
                     else -> "정확도 측정 중"
                 }
                 WText(

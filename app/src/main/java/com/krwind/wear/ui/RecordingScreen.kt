@@ -187,6 +187,20 @@ fun RecordingScreen(
             )
         }
 
+        // GPS 가 끊기면 0 으로 보이는 이유를 알려 준다
+        if (live.recording && live.gpsLost && !live.paused && !locked) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(KW.Amber)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                WText("GPS 찾는 중…", color = KW.Ink, size = 10.sp, weight = FontWeight.Black)
+            }
+        }
+
         // 물방울 터치 잠금 오버레이 — 화면 전체를 덮어 페이지 스와이프·버튼 터치를 막는다
         if (locked) {
             LockOverlay(live = live, unit = unit, onUnlock = { locked = false })

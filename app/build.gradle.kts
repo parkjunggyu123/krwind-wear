@@ -30,8 +30,8 @@ android {
         applicationId = "com.krwind.wear"
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -107,6 +107,9 @@ dependencies {
 
     // Real GPS: FusedLocationProviderClient (LocationRequest.Builder, Priority)
     implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    // 시계 화면의 '진행 중' 표시 (Ongoing Activity)
+    implementation("androidx.wear:wear-ongoing:1.0.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

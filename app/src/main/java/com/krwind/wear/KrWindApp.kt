@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.Sports
 import com.krwind.wear.service.RecordingStateHolder
 import com.krwind.wear.ui.GpsReadyScreen
@@ -24,6 +25,8 @@ import com.krwind.wear.ui.SettingsScreen
 import com.krwind.wear.ui.SportPickerScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val SCR_SPORT = "sport"
 private const val SCR_GPS = "gps"
@@ -58,8 +61,20 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
         }
     }
 
+    // 지난번에 앱 · 워치가 꺼져서 저장되지 못한 기록이 있으면 되살린다
+    LaunchedEffect(Unit) {
+        if (RecordingStateHolder.state.value.recording) return@LaunchedEffect
+        val back = withContext(Dispatchers.IO) { SessionStorage.recoverInterrupted(context) } ?: return@LaunchedEffect
+        if (back.maxKts > prefs.getPb(back.sportKey)) prefs.setPb(back.sportKey, back.maxKts)
+        if (!RecordingStateHolder.state.value.recording) {
+            RecordingStateHolder.update { it.copy(savedMessage = "끊긴 기록을 복구했어요 · " + back.sportName) }
+            screen = SCR_HISTORY
+        }
+    }
+
     // GPS 화면에 있는데 기록이 시작되면(알림·외부 트리거 포함) 기록 화면으로 이동
     LaunchedEffect(live.recording) {
+        if (live.recording) selectedSportKey = live.sportKey
         if (live.recording && screen == SCR_GPS) {
             screen = SCR_RECORD
         }
@@ -75,9 +90,14 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
                 prefs = prefs,
                 live = live,
                 onSelect = { sport ->
-                    selectedSportKey = sport.key
-                    prefs.lastSport = sport.key
-                    screen = SCR_GPS
+                    if (live.recording) {
+                        // 기록 중에는 종목을 바꾸지 않고 지금 기록 화면으로
+                        screen = SCR_RECORD
+                    } else {
+                        selectedSportKey = sport.key
+                        prefs.lastSport = sport.key
+                        screen = SCR_GPS
+                    }
                 },
                 onOpenRecording = { screen = SCR_RECORD },
                 onOpenHistory = { screen = SCR_HISTORY },

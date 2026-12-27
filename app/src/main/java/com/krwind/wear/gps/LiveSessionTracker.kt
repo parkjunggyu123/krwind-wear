@@ -43,7 +43,9 @@ data class TrackerSnapshot(
     val surfSec: Long = 0L,
     val inWave: Boolean = false,
     val isPaddle: Boolean = false,
-    val isSurf: Boolean = false
+    val isSurf: Boolean = false,
+    /** 쓸 만한 GPS 가 한동안 안 들어옴 → 옛 속도를 계속 보여 주지 않는다 */
+    val gpsLost: Boolean = false
 )
 
 /**
@@ -86,6 +88,12 @@ class LiveSessionTracker(
     private var lastBuzzAtElapsed = Long.MIN_VALUE / 2
     private var lastBuzzKts = 0f
     private var cachedBest: BestSpeeds = BestSpeeds()
+    private val rolling = RollingBest()
+    private var lastGoodFixElapsed = startElapsedMs
+
+    /** 저장 파일 이름과 같은 세션 id (시작 시각 + 종목) */
+    val sessionId: String =
+        SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(startedAtWallMs)) + "-" + sportKey
 
     // 패들 전용
     private var movingMs = 0L
@@ -124,7 +132,12 @@ class LiveSessionTracker(
 
     @Synchronized
     fun pause() {
-        if (pausedAtMs == null) pausedAtMs = elapsedProvider()
+        if (pausedAtMs != null) return
+        // 보류 중이던 점까지 확정하고 구간을 끊는다 → 쉬는 동안 움직인 거리는 더하지 않는다
+        val tail = filter.flush()
+        if (tail != null) registerCommit(tail, ArrayList(1))
+        filter.markBreak()
+        pausedAtMs = elapsedProvider()
     }
 
     @Synchronized
@@ -132,6 +145,7 @@ class LiveSessionTracker(
         val p = pausedAtMs ?: return
         pausedAccumMs += elapsedProvider() - p
         pausedAtMs = null
+        lastGoodFixElapsed = elapsedProvider()
     }
 
     @Synchronized
@@ -177,6 +191,7 @@ class LiveSessionTracker(
         val acc = if (location.hasAccuracy()) location.accuracy else 0f
         lastAccM = acc
         if (paused) return buzzes
+        if (acc <= cfg.accGateM) lastGoodFixElapsed = elapsedProvider()
 
         val point = GpsPoint(
             tMs = location.time,
@@ -229,8 +244,10 @@ class LiveSessionTracker(
         val longestWaveM = wd?.longestWaveM ?: 0.0
         val surfMs = (wd?.surfMs ?: 0L) + (wd?.currentRunMs ?: 0L)
 
+        val gpsLost = !paused && elapsedProvider() - lastGoodFixElapsed > GPS_LOST_MS
+
         return TrackerSnapshot(
-            speedKts = if (paused) 0f else filter.currentSpeedKts,
+            speedKts = if (paused || gpsLost) 0f else filter.currentSpeedKts,
             maxKts = maxKts,
             avgKts = avgKts,
             distM = distM,
@@ -254,20 +271,29 @@ class LiveSessionTracker(
             surfSec = surfMs / 1000L,
             inWave = wd?.inWave ?: false,
             isPaddle = isPaddle,
-            isSurf = isSurf
+            isSurf = isSurf,
+            gpsLost = gpsLost
         )
     }
 
     @Synchronized
     fun snapshotPoints(): List<CleanPoint> = ArrayList(filter.acceptedPoints)
 
+    /** 중간 저장용: from 번째부터 새로 확정된 점들만 */
     @Synchronized
-    fun buildSummary(): SessionSummary {
+    fun pointsSince(from: Int): List<CleanPoint> {
+        val all = filter.acceptedPoints
+        return if (from >= all.size) emptyList() else ArrayList(all.subList(from, all.size))
+    }
+
+    /** final = false 면 진행 중인 파도를 닫지 않는다 (기록 도중 중간 저장). */
+    @Synchronized
+    fun buildSummary(final: Boolean = true): SessionSummary {
         val el = elapsedMs()
         val elSec = (el / 1000L).coerceAtLeast(1L)
         val avgKts = if (el > 0L) (distM / (el / 1000.0) * KTS_FROM_MS).toFloat() else 0f
         val foilPct = if (el > 0L) (foilMs * 100.0 / el).roundToInt().coerceIn(0, 100) else 0
-        val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(startedAtWallMs)) + "-" + sportKey
+        val id = sessionId
         val note = if (autoTrimNote && trimSuggested) "차량 이동 등 지속 고속 구간이 감지됨 · 트림 권장" else null
 
         val paddleStats: PaddleStats? = if (isPaddle) {
@@ -288,7 +314,7 @@ class LiveSessionTracker(
             )
         } else null
 
-        val surfStats: SurfStats? = if (isSurf) waveDetector?.buildStats(elSec) else null
+        val surfStats: SurfStats? = if (isSurf) waveDetector?.buildStats(elSec, final) else null
 
         return SessionSummary(
             id = id,
@@ -314,6 +340,7 @@ class LiveSessionTracker(
 
     private fun registerCommit(cp: CleanPoint, buzzes: MutableList<BuzzEvent>) {
         // 서핑 종목: 확정 포인트마다 파도 라이딩 구간 감지 (다른 종목은 waveDetector 가 null 이라 아무 일 없음)
+        rolling.add(cp)
         waveDetector?.onPoint(cp.tMs, cp.speedKts * KMH_FROM_KTS.toFloat(), cp.distM, cp.gap)
 
         if (firstCommit) {
@@ -366,11 +393,12 @@ class LiveSessionTracker(
             }
         }
 
-        cachedBest = BestSpeedsCalculator.compute(filter.acceptedPoints)
-        if (isPaddle) cachedBestPaceSecPerKm = PaddleStatsCalculator.bestPaceSecPerKm(filter.acceptedPoints)
+        cachedBest = rolling.result()
+        if (isPaddle) cachedBestPaceSecPerKm = rolling.bestPaceSecPerKm
     }
 
     companion object {
         private const val BUZZ_HYSTERESIS_KTS = 0.3f
+        private const val GPS_LOST_MS = 8_000L
     }
 }

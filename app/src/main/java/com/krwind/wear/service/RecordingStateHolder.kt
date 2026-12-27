@@ -45,6 +45,8 @@ data class LiveState(
     val inWave: Boolean = false,
     val isPaddle: Boolean = false,
     val isSurf: Boolean = false,
+    /** GPS 신호가 한동안 끊김 (속도 0 표시 + 안내) */
+    val gpsLost: Boolean = false,
     val buzzText: String = "",
     val lastBuzzKts: Float = 0f,
     val lastBuzzIsPb: Boolean = false,

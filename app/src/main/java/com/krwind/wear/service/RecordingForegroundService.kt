@@ -16,9 +16,12 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -43,6 +46,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 // 서비스 명령(Intent action) · extras · 알림 상수 — 파일 최상위에 두어 어느 화면에서도 import 로 바로 쓴다.
@@ -54,6 +58,10 @@ const val EXTRA_SPORT_KEY = "sportKey"
 const val EXTRA_OPEN_RECORDING = "openRecording"
 const val CHANNEL_ID = "krwind_recording"
 const val NOTIF_ID = 4201
+
+private const val CHECKPOINT_TICKS = 120          // 250ms × 120 = 30초마다 임시 저장
+private const val MIN_STROKES_TO_SAVE = 20
+private const val MAX_RECORD_MS = 12L * 60L * 60L * 1000L
 
 /**
  * 실제 GPS 기록용 Foreground Service (foregroundServiceType="location").
@@ -70,7 +78,15 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private var tracker: LiveSessionTracker? = null
     private var sport: Sport? = null
     private var tickerJob: Job? = null
+    @Volatile
     private var recording = false
+
+    /** 임시 저장 파일에 이미 쓴 점 개수 */
+    @Volatile
+    private var checkpointedPoints = 0
+
+    /** 화면이 꺼져도 CPU 가 잠들지 않게 — GPS 계산 · 스트로크 센서가 끊기지 않는다 */
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private var hrSensor: Sensor? = null
     private var hrRegistered = false
@@ -101,9 +117,19 @@ class RecordingForegroundService : Service(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        // 종료 버튼 없이 시스템이 서비스를 내린 경우: 지금까지의 기록을 임시 저장해 다음 실행 때 복구한다
+        val tr = tracker
+        if (recording && tr != null) {
+            recording = false
+            tickerJob?.cancel()
+            SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false), tr.pointsSince(checkpointedPoints))
+            SessionStorage.activeId = null
+            RecordingStateHolder.reset()
+        }
         stopLocationUpdates()
         stopHeartRate()
         stopMotion()
+        releaseWakeLock()
         tickerJob?.cancel()
         scope.cancel()
         super.onDestroy()
@@ -116,13 +142,15 @@ class RecordingForegroundService : Service(), SensorEventListener {
         val sp = Sports.byKey(sportKey ?: prefs.lastSport)
         sport = sp
         val pbAtStart = prefs.getPb(sp.key)
-        tracker = LiveSessionTracker(
+        val tr = LiveSessionTracker(
             sportKey = sp.key,
             sportName = sp.koreanName,
             pbAtStartKts = pbAtStart,
             buzzMinKts = prefs.buzzMinKts,
             autoTrimNote = prefs.autoTrimNote
         )
+        tracker = tr
+        SessionStorage.activeId = tr.sessionId
         recording = true
         prefs.lastSport = sp.key
 
@@ -133,6 +161,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             // 위치 권한이 없거나 백그라운드 시작 제한에 걸린 경우 → 기록 시작 실패
             recording = false
             tracker = null
+            SessionStorage.activeId = null
             RecordingStateHolder.update { it.copy(recording = false, lastError = "기록을 시작할 수 없습니다. 위치 권한을 확인하세요.") }
             stopSelf()
             return
@@ -146,6 +175,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
                 pbKts = pbAtStart
             )
         )
+        acquireWakeLock()
         startLocationUpdates()
         startTicker()
         startHeartRateIfEnabled()
@@ -193,32 +223,70 @@ class RecordingForegroundService : Service(), SensorEventListener {
         val summary = tr.buildSummary()
         val points = tr.snapshotPoints()
         tracker = null
+        RecordingStateHolder.set(LiveState(recording = false, sportKey = sp.key, savedMessage = "저장 중…"))
 
-        var saved = false
-        try {
-            SessionStorage.save(this, summary, points)
-            saved = true
-            if (summary.maxKts > prefs.getPb(sp.key)) prefs.setPb(sp.key, summary.maxKts)
+        // 긴 기록은 파일이 커서 백그라운드에서 저장한다. 저장이 끝날 때까지 서비스를 유지한다.
+        scope.launch {
+            val hasTrack = points.size >= 2
+            val hasStrokes = (summary.paddle?.strokes ?: 0) >= MIN_STROKES_TO_SAVE
+            var saved = false
+            if (hasTrack || hasStrokes) {
+                try {
+                    SessionStorage.save(applicationContext, summary, points)
+                    saved = true
+                    if (summary.maxKts > prefs.getPb(sp.key)) prefs.setPb(sp.key, summary.maxKts)
+                } catch (_: Exception) {
+                    saved = false
+                }
+            }
+            if (saved || !(hasTrack || hasStrokes)) {
+                SessionStorage.clearCheckpoint(applicationContext, summary.id)
+            }
+            val msg = when {
+                saved -> "저장 완료 · 최고 " + Format.speedText(summary.maxKts, prefs.unit) + " " + Format.unitLabel(prefs.unit)
+                !(hasTrack || hasStrokes) -> "GPS 기록이 없어 저장하지 않았어요"
+                else -> "저장 실패 · 저장 공간을 비우고 앱을 다시 열면 복구해요"
+            }
+            withContext(Dispatchers.Main) {
+                // 저장하는 사이 새 기록을 시작했으면 그 기록을 건드리지 않는다
+                if (!recording) {
+                    SessionStorage.activeId = null
+                    RecordingStateHolder.set(
+                        LiveState(
+                            recording = false,
+                            sportKey = sp.key,
+                            pbBeforeKts = prefs.getPb(sp.key),
+                            pbKts = prefs.getPb(sp.key),
+                            savedSessionId = if (saved) summary.id else null,
+                            savedMessage = msg
+                        )
+                    )
+                    releaseWakeLock()
+                    stopSelfSafely()
+                }
+            }
+        }
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        wakeLock = try {
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WindLog:recording").apply {
+                setReferenceCounted(false)
+                acquire(MAX_RECORD_MS)
+            }
         } catch (_: Exception) {
-            saved = false
+            null
         }
+    }
 
-        val msg = if (saved) {
-            "저장 완료 · 최고 " + Format.speedText(summary.maxKts, prefs.unit) + " " + Format.unitLabel(prefs.unit)
-        } else {
-            "저장 실패 (저장 공간을 확인하세요)"
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
         }
-        RecordingStateHolder.set(
-            LiveState(
-                recording = false,
-                sportKey = sp.key,
-                pbBeforeKts = prefs.getPb(sp.key),
-                pbKts = prefs.getPb(sp.key),
-                savedSessionId = if (saved) summary.id else null,
-                savedMessage = msg
-            )
-        )
-        stopSelfSafely()
+        wakeLock = null
     }
 
     private fun stopSelfSafely() {
@@ -271,8 +339,18 @@ class RecordingForegroundService : Service(), SensorEventListener {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             var n = 0
+            checkpointedPoints = 0
             while (isActive && recording) {
                 publishLive()
+                if (n > 0 && n % CHECKPOINT_TICKS == 0) {
+                    val tr = tracker
+                    if (tr != null) {
+                        val fresh = tr.pointsSince(checkpointedPoints)
+                        if (SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false), fresh)) {
+                            checkpointedPoints += fresh.size
+                        }
+                    }
+                }
                 if (n % 20 == 0) updateNotification()   // 250ms × 20 = 5초마다 알림 갱신
                 n++
                 delay(250L)
@@ -321,7 +399,8 @@ class RecordingForegroundService : Service(), SensorEventListener {
                 surfSec = snap.surfSec,
                 inWave = snap.inWave,
                 isPaddle = snap.isPaddle,
-                isSurf = snap.isSurf
+                isSurf = snap.isSurf,
+                gpsLost = snap.gpsLost
             )
         }
     }
@@ -449,6 +528,8 @@ class RecordingForegroundService : Service(), SensorEventListener {
         val sp = sport?.koreanName ?: getString(R.string.app_name)
         val text = if (st.paused) {
             "일시정지 · " + Format.elapsed(st.elapsedSec)
+        } else if (st.gpsLost) {
+            "GPS 찾는 중 · " + Format.elapsed(st.elapsedSec)
         } else {
             Format.speedText(st.speedKts, prefs.unit) + " " + Format.unitLabel(prefs.unit) + " · " + Format.elapsed(st.elapsedSec)
         }
@@ -470,7 +551,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_krwind)
             .setContentTitle(title)
             .setContentText(text)
@@ -481,7 +562,18 @@ class RecordingForegroundService : Service(), SensorEventListener {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+
+        // 워치 화면 아래쪽 '진행 중' 아이콘 · 최근 앱에 표시 → 시계로 나가도 한 번에 돌아온다
+        try {
+            OngoingActivity.Builder(applicationContext, NOTIF_ID, builder)
+                .setStaticIcon(R.drawable.ic_stat_krwind)
+                .setTouchIntent(pending)
+                .setStatus(Status.Builder().addTemplate(text).build())
+                .build()
+                .apply(applicationContext)
+        } catch (_: Exception) {
+        }
+        return builder.build()
     }
 }
 

@@ -12,12 +12,20 @@ import java.util.Locale
  * 세션 저장소.
  *  - 각 세션: getExternalFilesDir("tracks")/<yyyyMMdd-HHmmss>-<sport>.gpx (GPX 1.1 + krw:* 확장)
  *  - 요약 인덱스: tracks/index.json (최신이 앞)
+ *  - 기록 중 임시 저장: tracks/active-<id>/ (30초마다) → 앱이나 워치가 꺼져도 다음 실행 때 복구
  *  - 외부 저장소 권한 불필요 (앱 전용 폴더: Android/data/com.krwind.wear/files/tracks)
  */
 object SessionStorage {
 
     private const val INDEX_FILE = "index.json"
+    private const val INDEX_BACKUP = "index.bak.json"
     private const val MAX_INDEX = 300
+    private const val ACTIVE_PREFIX = "active-"
+    private const val APP_VERSION = "1.2.0"
+
+    /** 지금 기록 중인 세션 id — 복구 대상에서 뺀다. */
+    @Volatile
+    var activeId: String? = null
 
     fun dir(context: Context): File {
         val base = context.getExternalFilesDir(null) ?: context.filesDir
@@ -27,6 +35,7 @@ object SessionStorage {
     }
 
     /** GPX 파일을 쓰고 index.json 맨 앞에 요약을 추가한다. */
+    @Synchronized
     fun save(context: Context, summary: SessionSummary, points: List<CleanPoint>): File {
         val d = dir(context)
         val gpx = File(d, summary.gpxFileName)
@@ -42,7 +51,13 @@ object SessionStorage {
         val tmp = File(d, "$INDEX_FILE.tmp")
         tmp.writeText(arr.toString(), Charsets.UTF_8)
         val target = File(d, INDEX_FILE)
-        if (target.exists()) target.delete()
+        // 직전 목록을 백업해 두고, 새 목록은 한 번에 바꿔치기한다 (중간에 꺼져도 목록이 사라지지 않게)
+        if (target.exists() && parseIndex(target) != null) {
+            try {
+                target.copyTo(File(d, INDEX_BACKUP), overwrite = true)
+            } catch (_: Exception) {
+            }
+        }
         if (!tmp.renameTo(target)) {
             // rename 이 실패하면 직접 덮어쓰기
             target.writeText(arr.toString(), Charsets.UTF_8)
@@ -52,8 +67,23 @@ object SessionStorage {
     }
 
     fun loadIndex(context: Context): List<SessionSummary> {
-        val f = File(dir(context), INDEX_FILE)
-        if (!f.exists()) return emptyList()
+        val d = dir(context)
+        val f = File(d, INDEX_FILE)
+        val main = parseIndex(f)
+        if (main != null) return main
+        // 목록 파일이 깨졌으면 원본은 따로 남겨 두고 백업으로 되돌린다
+        if (f.exists()) {
+            try {
+                f.renameTo(File(d, "index.broken-" + System.currentTimeMillis() + ".json"))
+            } catch (_: Exception) {
+            }
+        }
+        return parseIndex(File(d, INDEX_BACKUP)) ?: emptyList()
+    }
+
+    /** 읽을 수 없으면 null. */
+    private fun parseIndex(f: File): List<SessionSummary>? {
+        if (!f.exists()) return null
         return try {
             val arr = JSONArray(f.readText(Charsets.UTF_8))
             val out = ArrayList<SessionSummary>(arr.length())
@@ -63,8 +93,63 @@ object SessionStorage {
             }
             out
         } catch (_: Exception) {
-            emptyList()
+            null
         }
+    }
+
+    // ------------------------------------------------------------------ 기록 중 임시 저장 · 복구
+
+    private fun activeDir(context: Context, id: String): File = File(dir(context), ACTIVE_PREFIX + id)
+
+    /** 기록 중 30초마다 호출: 새로 확정된 점은 이어 붙이고 요약은 새로 쓴다. */
+    fun checkpoint(context: Context, summary: SessionSummary, newPoints: List<CleanPoint>): Boolean = try {
+        val d = activeDir(context, summary.id)
+        if (!d.exists()) d.mkdirs()
+        if (newPoints.isNotEmpty()) {
+            val sb = StringBuilder(newPoints.size * 96)
+            for (p in newPoints) sb.append(TrackCsv.encode(p)).append('\n')
+            File(d, "points.csv").appendText(sb.toString(), Charsets.UTF_8)
+        }
+        val tmp = File(d, "summary.tmp")
+        tmp.writeText(toJson(summary).toString(), Charsets.UTF_8)
+        tmp.renameTo(File(d, "summary.json"))
+    } catch (_: Exception) {
+        false
+    }
+
+    fun clearCheckpoint(context: Context, id: String) {
+        try {
+            activeDir(context, id).deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 저장되지 못하고 끊긴 기록을 찾아 정식 기록으로 되살린다. 되살린 것 중 가장 최근 것을 돌려준다. */
+    @Synchronized
+    fun recoverInterrupted(context: Context): SessionSummary? {
+        val dirs = dir(context).listFiles { f -> f.isDirectory && f.name.startsWith(ACTIVE_PREFIX) } ?: return null
+        var latest: SessionSummary? = null
+        for (d in dirs) {
+            if (d.name == ACTIVE_PREFIX + (activeId ?: "")) continue
+            try {
+                val sf = File(d, "summary.json")
+                val pf = File(d, "points.csv")
+                val points = if (pf.exists()) pf.readLines(Charsets.UTF_8).mapNotNull { TrackCsv.decode(it) } else emptyList()
+                if (!sf.exists() || points.size < 2) {
+                    d.deleteRecursively()
+                    continue
+                }
+                val s = fromJson(JSONObject(sf.readText(Charsets.UTF_8)))
+                val isNew = loadIndex(context).none { it.id == s.id }
+                if (isNew) save(context, s, points)
+                d.deleteRecursively()
+                val cur = latest
+                if (isNew && (cur == null || s.startTs > cur.startTs)) latest = s
+            } catch (_: Exception) {
+                // 읽지 못한 기록은 지우지 않고 남겨 둔다
+            }
+        }
+        return latest
     }
 
     // ------------------------------------------------------------------ GPX 1.1
@@ -73,7 +158,7 @@ object SessionStorage {
         val sb = StringBuilder(points.size * 190 + 1024)
         val trackName = summary.gpxFileName.removeSuffix(".gpx")
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        sb.append("<gpx version=\"1.1\" creator=\"WindLog Wear 1.1.1\"")
+        sb.append("<gpx version=\"1.1\" creator=\"WindLog Wear $APP_VERSION\"")
         sb.append(" xmlns=\"http://www.topografix.com/GPX/1/1\"")
         sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"")
         sb.append(" xmlns:krw=\"https://krwind.app/gpx\"")

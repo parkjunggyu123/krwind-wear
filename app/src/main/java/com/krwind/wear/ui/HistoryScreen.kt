@@ -37,6 +37,8 @@ import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.SessionSummary
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.util.Format
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -56,8 +58,9 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onBack: () -> Unit) {
     var expandedId by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        sessions = SessionStorage.loadIndex(context)
+    // 저장이 끝나면(savedSessionId · 메시지 변경) 목록을 다시 읽는다
+    LaunchedEffect(live.savedSessionId, live.savedMessage) {
+        sessions = withContext(Dispatchers.IO) { SessionStorage.loadIndex(context) }
         loaded = true
     }
     BackHandler { onBack() }
@@ -192,7 +195,7 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
                 weight = FontWeight.Bold
             )
             if (p.strokes == 0) {
-                WText("스트로크 미감지 — 페달링 중엔 가속도 센서를 확인하세요", color = KW.TextDim, size = 7.sp, weight = FontWeight.Bold)
+                WText("스트로크가 감지되지 않았어요 · 노 젓는 쪽 손목에 차 보세요", color = KW.TextDim, size = 7.sp, weight = FontWeight.Bold)
             }
         } else if (sf != null) {
             // ---- 서핑 종목: 총 파도 수 · 가장 긴 파도(m) · 최고 속도(km/h) · 서핑 시간 · 세션 타임 ----

@@ -4,7 +4,9 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
-> **v1.1.1 (versionCode 3)** — 앱 표시 이름을 **WindLog** 로 변경 (패키지명 `com.krwind.wear` 유지). v1.1.0 의 SUP·패들 스트로크/페이스 · 서핑 파도 지표와 Play 스토어 업로드용 `.aab` 빌드 포함.
+> **v1.2.0 (versionCode 4)** — 기록 보호(30초마다 임시 저장 · 꺼져도 복구), 화면이 꺼져도 끊기지 않는 기록, 정지 중 거리 늘어남 · 일시정지 거리 · GPS 끊김 표시 수정, 시계 화면 '진행 중' 표시.
+>
+> **v1.1.1** — 앱 표시 이름을 **WindLog** 로 변경 (패키지명 `com.krwind.wear` 유지). v1.1.0 의 SUP·패들 스트로크/페이스 · 서핑 파도 지표와 Play 스토어 업로드용 `.aab` 빌드 포함.
 > 플레이스토어 **내부 테스트**로 워치에 설치하는 방법은 **[`PLAYSTORE_업로드_가이드.md`](PLAYSTORE_업로드_가이드.md)** 를 보세요.
 
 ---
@@ -112,7 +114,9 @@
 ```
 Android/data/com.krwind.wear/files/tracks/
   ├─ 20261225-141530-Windfoil.gpx   ← GPX 1.1 (속도 · 방위 · 정확도 · 심박 확장 포함)
-  └─ index.json                      ← 세션 요약 목록 (최신순)
+  ├─ index.json                      ← 세션 요약 목록 (최신순)
+  ├─ index.bak.json                  ← 직전 목록 백업 (목록이 깨지면 자동 복원)
+  └─ active-<세션>/                  ← 기록 중 임시 저장(30초마다). 정상 저장되면 자동 삭제, 끊기면 다음 실행 때 복구
 ```
 > 폰의 파일 앱에서 `Android/data`는 안드로이드 정책상 접근이 제한될 수 있습니다. PC에 연결하거나 `adb pull`로 꺼낼 수 있습니다. (다른 앱으로 공유하는 기능은 다음 버전에서 추가할 수 있습니다.)
 
@@ -142,6 +146,11 @@ Android/data/com.krwind.wear/files/tracks/
 | L3 Doppler 우선 | `location.speed`(Doppler) 우선, 거리 계산값과 크게 어긋나면 계산값 사용 | — |
 | L4 이동평균 평활 | EMA(가중치 0.4)로 속도 흔들림 제거 | 0.4 |
 | L5 속도 이상치 | 직전 평활값의 2.4배(+12kts)를 넘는 Doppler 글리치 폐기 (2연속이면 인정) | 12 kts |
+
+| 정지 판정 | Doppler ≤ 0.8kts 이고 멈춘 자리 근처(12m 또는 정확도의 2.5배)면 거리를 더하지 않음 | 0.8 kts |
+
+- 일시정지하면 구간을 끊어 쉬는 동안 움직인 거리는 더하지 않습니다.
+- 쓸 만한 GPS 가 8초 넘게 안 들어오면 속도를 0 으로 바꾸고 "GPS 찾는 중…"을 띄웁니다.
 
 ### 실시간 지표
 - 현재 속도(kts/km/h) · 세션 최고 · 종목별 PB(저장됨) · 평균 · 거리(NM/km) · 경과(일시정지 제외) · 방위(°) · **포일링%**(≥ 8.0 kts인 시간 비율) · 포인트 수
@@ -197,7 +206,7 @@ krwind-wear/
         └── java/com/krwind/wear/
             ├── MainActivity.kt · KrWindApp.kt        ← 화면 전환(종목 → GPS → 기록 → 기록/설정)
             ├── data/  Sport.kt · AppPrefs.kt · SessionModels.kt · SessionStorage.kt (GPX 1.1 + index.json)
-            ├── gps/   GpsFilter.kt · BestSpeeds.kt · LiveSessionTracker.kt
+            ├── gps/   GpsFilter.kt · BestSpeeds.kt · RollingBest.kt · LiveSessionTracker.kt
             │          · StrokeDetector.kt · PaddleStatsCalculator.kt · WaveDetector.kt (v1.1.0)
             ├── service/ RecordingForegroundService.kt · RecordingStateHolder.kt
             ├── ui/    SportPickerScreen · GpsReadyScreen · RecordingScreen · HistoryScreen · SettingsScreen
@@ -214,7 +223,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **3** · versionName **1.1.1** |
+| 앱 버전 | versionCode **4** · versionName **1.2.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **WindLog** |
 
 ---

@@ -44,7 +44,9 @@ data class FilterConfig(
     val smoothingAlpha: Float = 0.4f,
     val outlierMarginKts: Float = 12f,
     val gapSec: Double = 30.0,
-    val foilKts: Float = 8.0f
+    val foilKts: Float = 8.0f,
+    /** 이 속도(Doppler, kts)보다 느리면 "정지 후보" — GPS 떨림이 거리로 쌓이지 않게 한다 */
+    val stillKts: Float = 0.8f
 )
 
 sealed class FilterEvent {
@@ -88,6 +90,39 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
     val currentSpeedKts: Float get() = smoothedKts
     val headingDeg: Float get() = lastHeading
     private var lastHeading: Float = 0f
+
+    // 정지 판정: Doppler 가 거의 0 이고 멈춘 자리 근처에 있으면 거리를 더하지 않는다
+    private var stillAnchor: GpsPoint? = null
+    private var stillBroken = false
+    private var breakNext = false
+
+    /** 일시정지 등으로 구간이 끊겼음을 알린다 — 다음 점은 공백 뒤 첫 점(gap)으로 처리한다. */
+    fun markBreak() {
+        breakNext = true
+        stillAnchor = null
+        stillBroken = false
+    }
+
+    private fun isStill(q: GpsPoint): Boolean {
+        val d = q.dopplerKts
+        if (d == null || d < 0f || d > cfg.stillKts) {
+            stillAnchor = null
+            stillBroken = false
+            return false
+        }
+        if (stillBroken) return false
+        val a = stillAnchor
+        if (a == null) {
+            stillAnchor = q
+            return true
+        }
+        // Doppler 값이 0 에 붙어 버린 기기 대비: 실제로 자리를 벗어나면 정지로 보지 않는다
+        if (haversineM(a.lat, a.lon, q.lat, q.lon) > max(12.0, q.accM * 2.5)) {
+            stillBroken = true
+            return false
+        }
+        return true
+    }
 
     /**
      * 새 측정값을 넣는다. 보관 중이던 직전 샘플 1개에 대한 판정 결과(0~2개)를 돌려준다.
@@ -162,7 +197,8 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
         val vImpl = (segM / dt * KTS_FROM_MS).toFloat()
 
         // 긴 공백 (터널 · 수신 두절): 거리 누적 없이 평활 리셋
-        if (dt > cfg.gapSec) {
+        if (dt > cfg.gapSec || breakNext) {
+            breakNext = false
             prev = q
             lastVImpl = null
             val dKts = ((q.dopplerKts ?: 0f).coerceAtLeast(0f)).coerceAtMost(cfg.maxSpeedKts)
@@ -178,6 +214,8 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
             )
             return FilterEvent.Accepted(gapPoint)
         }
+
+        val still = isStill(q)
 
         // ---- L2: 최대 수상 속도 · 점프 제거 (lookahead 로 지속 고속 구간 판별) ----
         var sustainedFast = false
@@ -199,7 +237,7 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
 
         // ---- L2b: 가속도 스파이크 ----
         val lv = lastVImpl
-        if (!sustainedFast && lv != null && cfg.maxAccelKtsPerSec > 0f &&
+        if (!still && !sustainedFast && lv != null && cfg.maxAccelKtsPerSec > 0f &&
             abs(vImpl - lv) / dt.toFloat() > cfg.maxAccelKtsPerSec
         ) {
             rejectedSpike++
@@ -208,7 +246,9 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
 
         // ---- L3: Doppler 속도 우선 ----
         val doppler = q.dopplerKts
-        val rawKts: Float = if (doppler != null && doppler >= 0f) {
+        val rawKts: Float = if (still && doppler != null) {
+            doppler
+        } else if (doppler != null && doppler >= 0f) {
             val bigger = max(doppler, vImpl)
             if (abs(doppler - vImpl) <= max(3f, bigger * 0.5f)) doppler else vImpl
         } else {
@@ -235,11 +275,11 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
 
         val heading = q.bearingDeg ?: bearingDeg(last.lat, last.lon, q.lat, q.lon)
         prev = q
-        lastVImpl = vImpl
+        lastVImpl = if (still) rawKts else vImpl
 
         val clean = CleanPoint(
             tMs = q.tMs, lat = q.lat, lon = q.lon,
-            speedKts = smoothed, rawKts = rawKts, distM = segM,
+            speedKts = smoothed, rawKts = rawKts, distM = if (still) 0.0 else segM,
             headingDeg = heading, accM = q.accM, hrBpm = q.hrBpm, gap = false
         )
         return FilterEvent.Accepted(clean)
