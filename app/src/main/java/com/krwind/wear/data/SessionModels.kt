@@ -62,7 +62,9 @@ data class SessionSummary(
     val pointCount: Int,
     val gpxFileName: String,
     val paddle: PaddleStats? = null,
-    val surf: SurfStats? = null
+    val surf: SurfStats? = null,
+    /** 이 기록에 쓴 장비 (예: sail=6.0, board=115L/72cm). 예전 기록에는 없다. */
+    val gear: Map<String, String>? = null
 ) {
     val distNm: Double get() = distM / 1852.0
     val distKm: Double get() = distM / 1000.0

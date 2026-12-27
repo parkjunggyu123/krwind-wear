@@ -21,7 +21,7 @@ object SessionStorage {
     private const val INDEX_BACKUP = "index.bak.json"
     private const val MAX_INDEX = 300
     private const val ACTIVE_PREFIX = "active-"
-    private const val APP_VERSION = "1.2.0"
+    private const val APP_VERSION = "1.3.0"
 
     /** 지금 기록 중인 세션 id — 복구 대상에서 뺀다. */
     @Volatile
@@ -194,6 +194,12 @@ object SessionStorage {
         sb.append("  <trk>\n")
         sb.append("    <name>").append(escapeXml(summary.sportName + " · " + trackName)).append("</name>\n")
         sb.append("    <type>").append(escapeXml(summary.sportKey)).append("</type>\n")
+        val gear = summary.gear?.filterValues { it.isNotEmpty() }
+        if (!gear.isNullOrEmpty()) {
+            sb.append("    <extensions><krw:gear>")
+            for ((k, v) in gear) sb.append("<krw:").append(k).append(">").append(escapeXml(v)).append("</krw:").append(k).append(">")
+            sb.append("</krw:gear></extensions>\n")
+        }
         sb.append("    <trkseg>\n")
         for (p in points) {
             sb.append("      <trkpt lat=\"").append(latLon(p.lat)).append("\" lon=\"").append(latLon(p.lon)).append("\">")
@@ -267,6 +273,13 @@ object SessionStorage {
         putOptFloat(o, "best500mKts", s.best.best500mKts)
         o.put("pointCount", s.pointCount)
         o.put("gpxFile", s.gpxFileName)
+
+        val g = s.gear
+        if (!g.isNullOrEmpty()) {
+            val go = JSONObject()
+            for ((k, v) in g) if (v.isNotEmpty()) go.put(k, v)
+            o.put("gear", go)
+        }
 
         // 패들 종목 통계 (SUP · Kayak · Surfski · Rowing)
         val p = s.paddle
@@ -354,7 +367,10 @@ object SessionStorage {
                 maxKmh = o.optDouble("surfMaxKmh", 0.0).toFloat(),
                 surfSec = o.optDouble("surfSec", 0.0).toFloat(),
                 sessionSec = o.optLong("sessionSec", 0L)
-            ) else null
+            ) else null,
+            gear = o.optJSONObject("gear")?.let { go ->
+                Gear.KEYS.filter { go.has(it) }.associateWith { go.optString(it, "") }
+            }
         )
     }
 }

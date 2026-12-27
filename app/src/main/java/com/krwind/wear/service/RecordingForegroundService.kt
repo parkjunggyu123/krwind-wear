@@ -72,6 +72,10 @@ private const val MAX_RECORD_MS = 12L * 60L * 60L * 1000L
 class RecordingForegroundService : Service(), SensorEventListener {
 
     private lateinit var prefs: AppPrefs
+
+    /** 이번 기록에 쓰는 장비 — 시작할 때 정해 두고 끝까지 같은 값을 쓴다 */
+    @Volatile
+    private var sessionGear: Map<String, String>? = null
     private lateinit var fused: FusedLocationProviderClient
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -122,7 +126,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
         if (recording && tr != null) {
             recording = false
             tickerJob?.cancel()
-            SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false), tr.pointsSince(checkpointedPoints))
+            SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).copy(gear = sessionGear), tr.pointsSince(checkpointedPoints))
             SessionStorage.activeId = null
             RecordingStateHolder.reset()
         }
@@ -140,6 +144,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private fun startRecording(sportKey: String?) {
         if (recording) return
         val sp = Sports.byKey(sportKey ?: prefs.lastSport)
+        sessionGear = prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }.ifEmpty { null }
         sport = sp
         val pbAtStart = prefs.getPb(sp.key)
         val tr = LiveSessionTracker(
@@ -220,7 +225,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
         } catch (_: Exception) {
         }
 
-        val summary = tr.buildSummary()
+        val summary = tr.buildSummary().copy(gear = sessionGear)
         val points = tr.snapshotPoints()
         tracker = null
         RecordingStateHolder.set(LiveState(recording = false, sportKey = sp.key, savedMessage = "저장 중…"))
@@ -346,7 +351,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
                     val tr = tracker
                     if (tr != null) {
                         val fresh = tr.pointsSince(checkpointedPoints)
-                        if (SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false), fresh)) {
+                        if (SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).copy(gear = sessionGear), fresh)) {
                             checkpointedPoints += fresh.size
                         }
                     }

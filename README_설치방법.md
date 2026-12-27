@@ -4,7 +4,9 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
-> **v1.2.0 (versionCode 4)** — 기록 보호(30초마다 임시 저장 · 꺼져도 복구), 화면이 꺼져도 끊기지 않는 기록, 정지 중 거리 늘어남 · 일시정지 거리 · GPS 끊김 표시 수정, 시계 화면 '진행 중' 표시.
+> **v1.3.0 (versionCode 5)** — 모든 화면을 둥근 화면 끝까지 채우고 글자·그림을 크게, 종목 선택 다음에 **장비 선택**(윈드로그 미니앱과 같은 항목), 종료는 길게 누르기, GPS 를 찾는 동안 속도는 `--`.
+>
+> **v1.2.0** — 기록 보호(30초마다 임시 저장 · 꺼져도 복구), 화면이 꺼져도 끊기지 않는 기록, 정지 중 거리 늘어남 · 일시정지 거리 · GPS 끊김 표시 수정, 시계 화면 '진행 중' 표시.
 >
 > **v1.1.1** — 앱 표시 이름을 **WindLog** 로 변경 (패키지명 `com.krwind.wear` 유지). v1.1.0 의 SUP·패들 스트로크/페이스 · 서핑 파도 지표와 Play 스토어 업로드용 `.aab` 빌드 포함.
 > 플레이스토어 **내부 테스트**로 워치에 설치하는 방법은 **[`PLAYSTORE_업로드_가이드.md`](PLAYSTORE_업로드_가이드.md)** 를 보세요.
@@ -223,7 +225,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **4** · versionName **1.2.0** |
+| 앱 버전 | versionCode **5** · versionName **1.3.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

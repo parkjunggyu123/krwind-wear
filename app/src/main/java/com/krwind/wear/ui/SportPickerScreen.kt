@@ -75,18 +75,18 @@ fun SportPickerScreen(
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(top = 36.dp, bottom = 36.dp, start = 10.dp, end = 10.dp),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 36.dp, start = 6.dp, end = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    WText(clock, color = KW.TextDim, size = 10.sp, weight = FontWeight.Bold)
-                    WText("종목 선택 · 아래로 스크롤", color = KW.Teal, size = 10.5.sp, weight = FontWeight.Bold)
+                    WText(clock, color = KW.TextMid, size = 15.sp, weight = FontWeight.Bold)
+                    WText("종목 선택", color = KW.Teal, size = 16.sp, weight = FontWeight.Bold)
                 }
             }
 
             if (live.recording) {
-                item { RecordingBanner(live, prefs.unit, onOpenRecording) }
+                item { RecordingBanner(live, onOpenRecording) }
             }
 
             item {
@@ -126,9 +126,9 @@ fun SportPickerScreen(
 
             item {
                 WText(
-                    "★ 길게 누르면 즐겨찾기 고정 · 해제",
+                    "길게 누르면 ★ 즐겨찾기",
                     color = KW.LockDim,
-                    size = 8.sp,
+                    size = 12.sp,
                     weight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 4.dp)
                 )
@@ -143,28 +143,28 @@ private fun toggleFav(prefs: AppPrefs, key: String): Set<String> {
 }
 
 @Composable
-private fun RecordingBanner(live: LiveState, unit: String, onClick: () -> Unit) {
+private fun RecordingBanner(live: LiveState, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .height(38.dp)
+            .height(50.dp)
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF2A1215))
             .border(1.2.dp, KW.Red, RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 14.dp)
     ) {
-        WText("●", color = KW.Red, size = 9.sp, weight = FontWeight.Black)
+        WText("●", color = KW.Red, size = 14.sp, weight = FontWeight.Black)
         Spacer(Modifier.width(4.dp))
         WText(
-            "기록 중 · " + Format.speedText(live.speedKts, unit) + " " + Format.unitLabel(unit) + " · " + Format.elapsed(live.elapsedSec),
+            "기록 중 " + Format.elapsed(live.elapsedSec),
             color = KW.Text,
-            size = 9.sp,
+            size = 15.sp,
             weight = FontWeight.ExtraBold,
             align = TextAlign.Start,
             modifier = Modifier.weight(1f)
         )
-        WText("열기 ›", color = KW.Teal, size = 9.sp, weight = FontWeight.Black)
+        WText("열기", color = KW.Teal, size = 15.sp, weight = FontWeight.Black)
     }
 }

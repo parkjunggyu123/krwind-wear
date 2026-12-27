@@ -112,6 +112,15 @@ class AppPrefs(context: Context) {
         sp.edit().putFloat(KEY_PB_PREFIX + sportKey, kts).apply()
     }
 
+    /** 이 종목에서 마지막으로 고른 장비 (고른 적 없는 항목은 기본값, "선택 안 함"은 빈 글자) */
+    fun gearFor(sportKey: String): Map<String, String> =
+        Gear.fieldsFor(sportKey).associate { f -> f.key to (sp.getString(KEY_GEAR_PREFIX + sportKey + "_" + f.key, null) ?: f.default) }
+
+    fun setGear(sportKey: String, field: String, value: String): Map<String, String> {
+        sp.edit().putString(KEY_GEAR_PREFIX + sportKey + "_" + field, value).apply()
+        return gearFor(sportKey)
+    }
+
     companion object {
         private const val KEY_FACE = "face_style"
         private const val KEY_UNIT = "speed_unit"
@@ -124,6 +133,7 @@ class AppPrefs(context: Context) {
         private const val KEY_AUTO_TRIM_NOTE = "auto_trim_note"
         private const val KEY_LAST_SPORT = "last_sport"
         private const val KEY_FAVORITES = "fav_sports"
+        private const val KEY_GEAR_PREFIX = "gear_"
         private const val KEY_PB_PREFIX = "pb_"
     }
 }

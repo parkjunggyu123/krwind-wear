@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +65,21 @@ fun WText(
     )
 }
 
+/** 글자 폭을 어림해 maxWidth 안에 들어가는 가장 큰 크기를 고른다 (자릿수가 늘어도 잘리지 않게). */
+fun fitSp(text: String, maxWidth: Float, maxSize: Float): TextUnit {
+    var em = 0f
+    for (c in text) {
+        em += when {
+            c == '.' || c == ':' || c == ' ' || c == '/' || c == '(' || c == ')' -> 0.33f
+            c.code in 0x3131..0xD7A3 -> 0.95f
+            c == 'M' || c == 'W' || c == 'm' || c == '%' || c == '—' -> 0.92f
+            else -> 0.62f
+        }
+    }
+    val fit = if (em > 0f) maxWidth / em else maxSize
+    return minOf(fit, maxSize).sp
+}
+
 /** 작은 둥근 칩 버튼 (뒤로 · 기록 · 설정 등). */
 @Composable
 fun SmallPill(
@@ -74,17 +88,17 @@ fun SmallPill(
     background: Color = KW.Surface,
     borderColor: Color = KW.Border,
     textColor: Color = KW.Text,
-    textSize: TextUnit = 10.sp,
+    textSize: TextUnit = 15.sp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = modifier
-            .height(30.dp)
+            .height(38.dp)
             .clip(RoundedCornerShape(50))
             .background(background)
             .border(1.dp, borderColor, RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         WText(text, color = textColor, size = textSize, weight = FontWeight.ExtraBold)
@@ -100,7 +114,7 @@ fun SportIcon(sport: Sport, size: Dp = 36.dp, modifier: Modifier = Modifier) {
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CircleShape)
             .background(KW.IconBg)
     )
 }
@@ -110,9 +124,9 @@ fun CatHeader(label: String) {
     WText(
         label,
         color = KW.Teal,
-        size = 9.5.sp,
+        size = 14.sp,
         weight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 3.dp, bottom = 1.dp)
+        modifier = Modifier.padding(top = 4.dp, bottom = 1.dp)
     )
 }
 
@@ -132,28 +146,34 @@ fun SportRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(66.dp)
             .clip(RoundedCornerShape(50))
             .background(if (favorite) Color(0xFF0F2A31) else KW.Surface)
             .border(1.5.dp, if (favorite) KW.Teal else KW.Border, RoundedCornerShape(50))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 5.dp, end = 9.dp)
+            .padding(start = 5.dp, end = 11.dp)
     ) {
-        SportIcon(sport, 36.dp)
+        SportIcon(sport, 56.dp)
         Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-            WText(sport.koreanName, color = KW.Text, size = 13.sp, weight = FontWeight.ExtraBold, align = TextAlign.Start)
-            WText(sport.subtitle, color = KW.TextDim, size = 8.sp, weight = FontWeight.Bold, align = TextAlign.Start)
-        }
+        WText(
+            sport.koreanName,
+            color = KW.Text,
+            size = fitSp(sport.koreanName, if (favorite) 86f else 106f, 22f),
+            weight = FontWeight.ExtraBold,
+            align = TextAlign.Start,
+            modifier = Modifier.weight(1f)
+        )
         if (favorite) {
-            WText("★", color = KW.Amber, size = 13.sp, weight = FontWeight.Bold)
+            WText("★", color = KW.Amber, size = 17.sp, weight = FontWeight.Bold)
         }
     }
 }
 
 /** 기록 화면 페이지 점 (클래식 · 초대형 · 프로 · 베스트 · 컨트롤). */
 @Composable
-fun PagerDots(count: Int, current: Int, modifier: Modifier = Modifier) {
+fun PagerDots(count: Int, current: Int, modifier: Modifier = Modifier, onLight: Boolean = false) {
+    val on = if (onLight) Color(0xFF0B4F92) else KW.Teal
+    val off = if (onLight) Color(0xFFA9B8C4) else Color(0xFF4A6478)
     Row(
         modifier = modifier,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
@@ -162,9 +182,9 @@ fun PagerDots(count: Int, current: Int, modifier: Modifier = Modifier) {
         for (i in 0 until count) {
             Box(
                 modifier = Modifier
-                    .size(if (i == current) 5.5.dp else 4.dp)
+                    .size(if (i == current) 6.dp else 4.5.dp)
                     .clip(CircleShape)
-                    .background(if (i == current) KW.Teal else KW.Border)
+                    .background(if (i == current) on else off)
             )
         }
     }

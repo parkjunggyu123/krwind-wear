@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +39,7 @@ import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
 import com.krwind.wear.data.Sport
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.service.startKrWindRecording
@@ -71,6 +70,7 @@ fun GpsReadyScreen(
 ) {
     val context = LocalContext.current
     val unit = prefs.unit
+    val hasGear = remember(sport.key) { Gear.fieldsFor(sport.key).isNotEmpty() }
 
     var hasLocationPerm by remember { mutableStateOf(hasLocationPermission(context)) }
     var accM by remember { mutableStateOf<Float?>(null) }
@@ -180,116 +180,82 @@ fun GpsReadyScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(horizontal = 22.dp)
             ) {
-                SportIcon(sport, 36.dp)
+                SportIcon(sport, 44.dp)
                 Spacer(Modifier.height(4.dp))
-                WText(sport.koreanName, color = KW.Text, size = 12.sp, weight = FontWeight.ExtraBold)
-                WText("● 기록 중", color = KW.Red, size = 11.sp, weight = FontWeight.Black)
+                WText(sport.koreanName, color = KW.Text, size = 18.sp, weight = FontWeight.ExtraBold)
+                WText("● 기록 중", color = KW.Red, size = 16.sp, weight = FontWeight.Black)
                 Spacer(Modifier.height(8.dp))
                 SmallPill(
                     "기록 화면 열기",
                     background = KW.Teal,
                     borderColor = KW.Teal,
                     textColor = KW.Ink,
-                    textSize = 11.sp,
+                    textSize = 16.sp,
                     onClick = onResumeRecording
                 )
                 Spacer(Modifier.height(6.dp))
                 SmallPill("‹ 종목", onClick = onBack)
             }
         } else {
+            val acc = accM
+            val statusText = when {
+                !hasLocationPerm -> "위치 권한 필요"
+                ready -> "GPS 준비 완료"
+                else -> "GPS 찾는 중…"
+            }
+            val pb = prefs.getPb(sport.key)
+            val hintText = when {
+                errorMsg.isNotBlank() -> errorMsg
+                !hasLocationPerm -> "GO 를 누르고 허용하세요"
+                ready && pb > 0f -> "내 최고 " + Format.speedText(pb, unit) + " " + Format.unitLabel(unit)
+                ready -> "첫 기록이에요"
+                acc != null -> gpsQuality(acc)
+                else -> "하늘이 트인 곳으로"
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 22.dp)
+                modifier = Modifier.fillMaxSize()
             ) {
-                SportIcon(sport, 36.dp)
-                Spacer(Modifier.height(3.dp))
-                WText(sport.koreanName, color = KW.Text, size = 12.5.sp, weight = FontWeight.ExtraBold)
-
-                val statusText = when {
-                    !hasLocationPerm -> "위치 권한 필요"
-                    ready -> "GPS 준비 완료 ✓"
-                    else -> "GPS 수신 중…"
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(37.dp)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    WText(if (hasGear) "‹ 장비" else "‹ 종목", color = KW.TextMid, size = 16.sp, weight = FontWeight.Bold)
                 }
+                WText(sport.koreanName, color = KW.Text, size = fitSp(sport.koreanName, 160f, 25f), weight = FontWeight.ExtraBold)
                 WText(
-                    statusText,
-                    color = if (ready) KW.Teal else KW.TextDim,
-                    size = 10.sp,
+                    statusText + if (acc != null && hasLocationPerm) String.format(Locale.US, " ±%.0fm", acc) else "",
+                    color = if (ready) KW.Teal else KW.Amber,
+                    size = 16.sp,
                     weight = FontWeight.Bold
                 )
-
-                val detailText = when {
-                    errorMsg.isNotBlank() -> errorMsg
-                    !hasLocationPerm -> "GO 를 누르면 권한을 요청합니다"
-                    accM != null -> String.format(Locale.US, "정확도 ±%.0f m · ", accM ?: 0f) + gpsQuality(accM ?: 0f)
-                    else -> "정확도 측정 중"
-                }
                 WText(
-                    detailText,
-                    color = if (errorMsg.isNotBlank()) KW.Red else if (ready) KW.TealAlt else KW.TextDim,
-                    size = 8.5.sp,
+                    hintText,
+                    color = if (errorMsg.isNotBlank()) KW.Red else KW.TextMid,
+                    size = 14.sp,
                     weight = FontWeight.Bold
                 )
-
                 Spacer(Modifier.height(5.dp))
-                GoButton(enabled = hasLocationPerm, onClick = { beginRecordingWithChecks() })
-                Spacer(Modifier.height(3.dp))
-
-                val pb = prefs.getPb(sport.key)
-                if (pb > 0f) {
-                    WText(
-                        "PB " + Format.speedText(pb, unit) + " " + Format.unitLabel(unit),
-                        color = KW.Amber,
-                        size = 8.5.sp,
-                        weight = FontWeight.Bold
-                    )
-                } else {
-                    WText("PB 없음 · 첫 기록", color = KW.TextDim, size = 8.5.sp, weight = FontWeight.Bold)
-                }
-
-                Spacer(Modifier.height(5.dp))
-                if (!hasLocationPerm) {
-                    SmallPill(
-                        "권한 허용",
-                        background = KW.Surface,
-                        borderColor = KW.Teal,
-                        textColor = KW.Teal,
-                        textSize = 9.sp,
-                        onClick = {
-                            pendingStart = false
-                            permLauncher.launch(
-                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                            )
-                        }
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-                SmallPill("‹ 종목", textSize = 9.sp, onClick = onBack)
+                GoButton(ready = ready, modifier = Modifier.weight(1f), onClick = { beginRecordingWithChecks() })
             }
         }
     }
 }
 
+/** 화면 아래 절반을 꽉 채운 시작 버튼. GPS 를 아직 못 잡았어도 누를 수 있다. */
 @Composable
-private fun GoButton(enabled: Boolean, onClick: () -> Unit) {
-    val bg = if (enabled) {
-        Brush.verticalGradient(listOf(KW.Teal, KW.TealAlt))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xFF1B3A44), Color(0xFF142A33)))
-    }
+private fun GoButton(ready: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier = Modifier
-            .size(62.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(enabled = enabled, onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(if (ready) listOf(KW.Teal, Color(0xFF12B5A0)) else listOf(Color(0xFF2B6F78), Color(0xFF1D4F58))))
+            .clickable(onClick = onClick)
+            .padding(bottom = 16.dp),
         contentAlignment = Alignment.Center
     ) {
-        WText(
-            "GO",
-            color = if (enabled) KW.Ink else KW.TextDim,
-            size = 21.sp,
-            weight = FontWeight.Black,
-            letterSpacing = 1.sp
-        )
+        WText("GO", color = if (ready) KW.Ink else KW.Text, size = 50.sp, weight = FontWeight.Black, letterSpacing = 1.sp)
     }
 }

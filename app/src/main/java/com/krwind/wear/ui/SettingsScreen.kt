@@ -63,7 +63,7 @@ private fun snapshotOf(p: AppPrefs) = SettingsSnapshot(
     autoTrimNote = p.autoTrimNote
 )
 
-private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형 스피드", "pro" to "프로 데이터")
+private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "큰 속도", "pro" to "한눈에")
 private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
 
 /**
@@ -96,13 +96,13 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = rememberScalingLazyListState(),
-            contentPadding = PaddingValues(top = 36.dp, bottom = 36.dp, start = 10.dp, end = 10.dp),
+            contentPadding = PaddingValues(top = 36.dp, bottom = 36.dp, start = 6.dp, end = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    WText("설정", color = KW.Teal, size = 11.sp, weight = FontWeight.Bold)
-                    WText("항목을 터치해 바꿉니다 · 자동 저장", color = KW.TextDim, size = 8.sp, weight = FontWeight.Bold)
+                    WText("설정", color = KW.Teal, size = 17.sp, weight = FontWeight.Bold)
+                    WText("누르면 바뀌어요", color = KW.TextDim, size = 12.sp, weight = FontWeight.Bold)
                 }
             }
 
@@ -110,7 +110,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                 SettingRow(
                     title = "화면 스타일",
                     value = FACE_OPTIONS.firstOrNull { it.first == s.faceStyle }?.second ?: "클래식",
-                    note = "기록 화면 3종 (좌우 스와이프로 전환)",
+                    note = "기록할 때 처음 나오는 화면",
                     onClick = {
                         val keys = FACE_OPTIONS.map { it.first }
                         val i = keys.indexOf(s.faceStyle)
@@ -124,7 +124,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                 SettingRow(
                     title = "속도 단위",
                     value = Format.unitLabel(s.unit),
-                    note = "km/h ↔ kts · 거리도 km ↔ NM 로 바뀜",
+                    note = "거리도 km / NM 로 함께 바뀜",
                     onClick = {
                         prefs.unit = if (s.unit == "kmh") "kts" else "kmh"
                         bump()
@@ -160,7 +160,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                 SettingRow(
                     title = "진동 알림",
                     value = if (s.buzzOn) "켜짐" else "꺼짐",
-                    note = "세션 최고 · PB 갱신 시 진동 (쿨다운 5초)",
+                    note = "최고 속도를 새로 세우면 진동",
                     valueColor = if (s.buzzOn) KW.Teal else KW.TextDim,
                     onClick = {
                         prefs.buzzOn = !s.buzzOn
@@ -172,8 +172,8 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
             item {
                 SettingRow(
                     title = "진동 세기",
-                    value = strengthLabel(s.buzzStrength) + " " + s.buzzStrength + "/255",
-                    note = "약 60 · 중 120 · 강 180 · 최대 255",
+                    value = strengthLabel(s.buzzStrength),
+                    note = "약 · 중 · 강 · 최대",
                     onClick = {
                         prefs.buzzStrength = when {
                             s.buzzStrength < 120 -> 120
@@ -189,8 +189,8 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
             item {
                 SettingRow(
                     title = "진동 길이",
-                    value = s.buzzDurationMs.toString() + " ms",
-                    note = "200 ~ 1000 ms (100ms 단위)",
+                    value = s.buzzDurationMs.toString() + "ms",
+                    note = "200 ~ 1000 ms",
                     onClick = {
                         prefs.buzzDurationMs = if (s.buzzDurationMs >= 1000) 200 else s.buzzDurationMs + 100
                         bump()
@@ -214,7 +214,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                 SettingRow(
                     title = "진동 최소 속도",
                     value = String.format(Locale.US, "%.1f kts", s.buzzMinKts),
-                    note = "이 속도 이상일 때만 최고 경신 진동",
+                    note = "이보다 빠를 때만 진동",
                     onClick = {
                         val idx = MIN_KTS_OPTIONS.indexOfFirst { it >= s.buzzMinKts - 0.01f }
                         prefs.buzzMinKts = MIN_KTS_OPTIONS[(idx + 1) % MIN_KTS_OPTIONS.size]
@@ -227,7 +227,7 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                 SettingRow(
                     title = "진동 테스트",
                     value = "▶ 울려보기",
-                    note = "지금 설정한 세기 · 길이 · 횟수로 진동",
+                    note = "지금 설정대로 울려 봅니다",
                     onClick = {
                         Buzz.vibrate(context, prefs)
                         bump()
@@ -237,9 +237,9 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
 
             item {
                 SettingRow(
-                    title = "자동 트림 메모",
+                    title = "차량 구간 알림",
                     value = if (s.autoTrimNote) "켜짐" else "꺼짐",
-                    note = "차량 이동 같은 지속 고속 구간이 있으면 기록에 '트림 권장' 메모",
+                    note = "차로 이동한 구간이 섞이면 알려 줌",
                     valueColor = if (s.autoTrimNote) KW.Teal else KW.TextDim,
                     onClick = {
                         prefs.autoTrimNote = !s.autoTrimNote
@@ -252,9 +252,9 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onBack: () -> Unit) {
                 WText(
                     "기록 · GPX 저장: Android/data/com.krwind.wear/files/tracks",
                     color = KW.LockDim,
-                    size = 7.sp,
+                    size = 10.sp,
                     weight = FontWeight.Bold,
-                    maxLines = 2
+                    maxLines = 3
                 )
             }
 
@@ -281,17 +281,17 @@ private fun SettingRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(KW.Surface)
-            .border(1.dp, KW.Border, RoundedCornerShape(18.dp))
+            .border(1.dp, KW.Border, RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             WText(
                 title,
                 color = KW.Text,
-                size = 10.5.sp,
+                size = 16.sp,
                 weight = FontWeight.ExtraBold,
                 align = TextAlign.Start,
                 modifier = Modifier.weight(1f)
@@ -299,11 +299,11 @@ private fun SettingRow(
             WText(
                 value + " ›",
                 color = valueColor,
-                size = 9.5.sp,
+                size = 15.sp,
                 weight = FontWeight.Black,
                 align = TextAlign.End
             )
         }
-        WText(note, color = KW.TextDim, size = 7.sp, weight = FontWeight.Bold, align = TextAlign.Start, maxLines = 2)
+        WText(note, color = KW.TextDim, size = 11.5.sp, weight = FontWeight.Bold, align = TextAlign.Start, maxLines = 2)
     }
 }
