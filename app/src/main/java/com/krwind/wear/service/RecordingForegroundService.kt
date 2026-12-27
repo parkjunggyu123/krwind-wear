@@ -437,7 +437,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "KR-WIND 기록 중 상태와 현재 속도를 표시합니다"
+            description = "WindLog 기록 중 상태와 현재 속도를 표시합니다"
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)

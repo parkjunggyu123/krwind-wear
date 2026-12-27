@@ -1,7 +1,7 @@
-# 🛒 KR-WIND Wear — Google Play 내부 테스트 배포 가이드 (v1.1.0 · `.aab`)
+# 🛒 WindLog — Google Play 내부 테스트 배포 가이드 (v1.1.1 · `.aab`)
 
 > **목표**: `Wear Installer 2` / `Bugjaeger` 무선 디버깅 없이, 구글 플레이스토어 **내부 테스트(Internal testing)** 로
-> 갤럭시 워치에 KR-WIND 를 설치·자동 업데이트한다.
+> 갤럭시 워치에 WindLog 를 설치·자동 업데이트한다.
 >
 > **순서 요약**
 > 1. (1회) 업로드 키(`upload-keystore.jks`) 만들기 → GitHub Secrets 4개 등록
@@ -14,7 +14,10 @@
 
 ---
 
-## 0. 이번 버전(v1.1.0, versionCode 2)에 들어간 것
+## 0. 이번 버전(v1.1.1, versionCode 3)에 들어간 것
+
+- **v1.1.1**: 워치 표시 이름을 `KR-WIND` → **WindLog** 로 변경. 패키지명 `com.krwind.wear` 는 그대로라 기존 설치·저장 기록과 호환.
+- 아래 표는 v1.1.0 에 추가된 기능입니다.
 
 | 종목 | 새로 계산·표시하는 값 |
 |---|---|
@@ -40,7 +43,7 @@
 keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
 ```
 
-- 비밀번호 2번 입력 → 이름/조직/도시/국가(예: `Jeonggyu Park`, `KR-WIND`, `Suncheon`, `KR`) → `y`
+- 비밀번호 2번 입력 → 이름/조직/도시/국가(예: `Jeonggyu Park`, `WindLog`, `Suncheon`, `KR`) → `y`
 - JDK 가 없다면 [Adoptium Temurin 17](https://adoptium.net/temurin/releases/?version=17) 설치 후 다시 실행(또는 Android Studio 의 내장 JDK 사용).
 
 ### 1-2. 키스토어를 base64 문자열로 복사
@@ -93,7 +96,7 @@ GitHub 웹에서 파일을 열고 연필(Edit) 아이콘 → 아래 내용으로
    - ⚠️ `blessu486@gmail.com` 은 용량이 꽉 차서 인증 메일이 안 오니 **메일이 잘 들어오는 구글 계정**을 쓰세요.
    - 같은 계정으로 `햄찌 특공대` 등 다른 앱도 올릴 수 있습니다.
 2. **앱 만들기**:
-   - 앱 이름: `KR-WIND` (워치 앱이니 `KR-WIND 워치` 도 좋음)
+   - 앱 이름: `WindLog` (워치 앱이니 `WindLog 워치` 도 좋음)
    - 기본 언어: **한국어**
    - 앱/게임: **앱** · 무료/유료: **무료**
 3. **앱 서명 등록(Play App Signing)**: 첫 AAB 업로드 때 화면이 뜨면 기본값 **Google 이 앱 서명 키 관리**로 계속하기 → 업로드 키는 1에서 만든 `upload-keystore.jks` 가정.
@@ -134,9 +137,9 @@ GitHub 웹에서 파일을 열고 연필(Edit) 아이콘 → 아래 내용으로
 ## 7. 워치에 설치
 
 1. 폰(워치와 **같은 구글 계정**으로 로그인된) 브라우저에서 **초대 링크**를 엽니다 → **"테스터가 됩니다"** 수락.
-2. 워치 Play 스토어(또는 폰 Play 스토어의 "워치 앱" 섹션)에서 **KR-WIND** 검색 → **설치**.
+2. 워치 Play 스토어(또는 폰 Play 스토어의 "워치 앱" 섹션)에서 **WindLog** 검색 → **설치**.
    - 링크 공개 후 앱이 보이기까지 보통 **몇 분~몇 시간**(가끔 하루 가까이) 걸릴 수 있습니다. Play 스토어 캐시를 지우거나 워치를 재부팅해 보세요.
-   - 폰에서 "함께 설치"가 안 뜨면: 폰 Play 스토어 → 검색 KR-WIND → 기기 선택에서 **갤럭시 워치 Ultra** 선택.
+   - 폰에서 "함께 설치"가 안 뜨면: 폰 Play 스토어 → 검색 WindLog → 기기 선택에서 **갤럭시 워치 Ultra** 선택.
 3. 이후 새 버전을 내부 테스트에 올리면 워치 Play 스토어에서 **자동 업데이트**됩니다.
 
 ---
