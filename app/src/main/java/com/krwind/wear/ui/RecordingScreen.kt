@@ -1,6 +1,11 @@
 package com.krwind.wear.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -9,13 +14,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
-import kotlin.math.atan2
-import kotlin.math.hypot
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -106,7 +107,7 @@ private fun pagesFor(sport: Sport): List<String> {
 /**
  * 3) 기록 화면 — HorizontalPager 로 좌우 스와이프:
  *     0 클래식 / 1 초대형 스피드 / 2 프로 데이터 / 3 롤링 베스트 / (패들 · 서핑) / 컨트롤
- *    컨트롤: 종료 · 일시정지 · 화면 잠금(물방울 터치 잠금, 길게 눌러 해제) · 뒤로
+ *    컨트롤: 종료(1초 누르기) · 화면 잠금(물방울 터치 잠금, 길게 눌러 해제) · 일시정지
  *    패들 · 서핑 종목은 페이스 · 스트로크 / 파도 페이지가 자동으로 끼워지고 첫 화면이 된다.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -185,8 +186,7 @@ fun RecordingScreen(
                         onPauseResume = {
                             context.sendKrWindAction(if (live.paused) ACTION_RESUME else ACTION_PAUSE)
                         },
-                        onLock = { locked = true },
-                        onBack = onBack
+                        onLock = { locked = true }
                     )
                 }
             }
@@ -636,43 +636,20 @@ private fun SurfFace(live: LiveState) {
     }
 }
 
-// ---------------------------------------------------------------------------- 컨트롤 (가운데 일시정지 + 둘레 세 버튼)
-
-private enum class Zone { PAUSE, END, LOCK, BACK }
-
-private const val HUB_R = 48f      // 가운데 원 반지름 (화면 지름 200 기준)
-private const val RING_IN = 53f    // 둘레 버튼 안쪽 반지름
-
-/** 누른 자리가 어느 버튼인지: 가운데 원 / 위 = 종료 / 왼쪽 아래 = 잠금 / 오른쪽 아래 = 뒤로 */
-private fun zoneAt(p: Offset, w: Float, h: Float): Zone {
-    val x = (p.x - w / 2f) / w * 200f
-    val y = (p.y - h / 2f) / w * 200f
-    if (hypot(x, y) <= RING_IN - 2f) return Zone.PAUSE
-    val deg = (Math.toDegrees(atan2(y.toDouble(), x.toDouble())) + 360.0) % 360.0
-    return when {
-        deg in 210.0..330.0 -> Zone.END
-        deg in 90.0..210.0 -> Zone.LOCK
-        else -> Zone.BACK
-    }
-}
+// ---------------------------------------------------------------------------- 컨트롤 (큰 줄 세 개: 종료 · 화면 잠금 · 일시정지)
 
 @Composable
 private fun ControlsPage(
     live: LiveState,
     onEnd: () -> Unit,
     onPauseResume: () -> Unit,
-    onLock: () -> Unit,
-    onBack: () -> Unit
+    onLock: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val hold = remember { Animatable(0f) }
-    var pressed by remember { mutableStateOf<Zone?>(null) }
     var hint by remember { mutableStateOf(false) }
     val end by rememberUpdatedState(onEnd)
-    val pause by rememberUpdatedState(onPauseResume)
-    val lock by rememberUpdatedState(onLock)
-    val back by rememberUpdatedState(onBack)
 
     LaunchedEffect(hint) {
         if (hint) {
@@ -681,108 +658,100 @@ private fun ControlsPage(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = { pos ->
-                    val z = zoneAt(pos, size.width.toFloat(), size.height.toFloat())
-                    pressed = z
-                    if (z == Zone.END) {
-                        // 물방울이나 실수로 끝나지 않게 1초 동안 눌러야 끝난다. 테두리가 차오르며 보여 준다.
-                        val job = scope.launch {
-                            hold.snapTo(0f)
-                            hold.animateTo(1f, tween(1000, easing = LinearEasing))
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            end()
-                        }
-                        tryAwaitRelease()
-                        if (hold.value < 1f) {
-                            job.cancel()
-                            hint = true
-                            scope.launch { hold.animateTo(0f, tween(180)) }
-                        }
-                    } else if (tryAwaitRelease()) {
-                        when (z) {
-                            Zone.PAUSE -> pause()
-                            Zone.LOCK -> lock()
-                            else -> back()
-                        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 물방울이나 실수로 끝나지 않게 1초 동안 눌러야 끝난다. 누르는 동안 왼쪽부터 밝게 차오른다.
+        CtrlRow(
+            y = 22, height = 52, width = 156,
+            background = Color(0xFFC62F33),
+            label = if (hint || hold.value > 0f) "꾹 누르세요" else "종료",
+            textColor = KW.Text,
+            icon = { u -> drawRoundRect(Color.White, Offset(2f * u, 2f * u), Size(20f * u, 20f * u), CornerRadius(4f * u)) },
+            fill = { hold.value },
+            modifier = Modifier.pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    val job = scope.launch {
+                        hold.snapTo(0f)
+                        hold.animateTo(1f, tween(1000, easing = LinearEasing))
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        end()
                     }
-                    pressed = null
+                    tryAwaitRelease()
+                    if (hold.value < 1f) {
+                        job.cancel()
+                        hint = true
+                        scope.launch { hold.animateTo(0f, tween(180)) }
+                    }
                 })
+            }
+        )
+        CtrlRow(
+            y = 78, height = 46, width = 192,
+            background = Color(0xFF1B3245),
+            label = "화면 잠금",
+            textColor = KW.Text,
+            icon = { u ->
+                drawArc(
+                    color = Color.White, startAngle = 180f, sweepAngle = 180f, useCenter = false,
+                    topLeft = Offset(6.5f * u, 2.5f * u), size = Size(11f * u, 14f * u), style = Stroke(width = 3f * u)
+                )
+                drawRoundRect(Color.White, Offset(2f * u, 9.5f * u), Size(20f * u, 14f * u), CornerRadius(3.5f * u))
             },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val u = size.width / 200f
-            val c = Offset(size.width / 2f, size.height / 2f)
-            val band = 100f - RING_IN
-            val r = (RING_IN + band / 2f) * u
-            fun seg(from: Float, color: Color, zone: Zone) {
-                drawArc(
-                    color = if (pressed == zone) lerp(color, Color.White, 0.22f) else color,
-                    startAngle = from + 1.4f,
-                    sweepAngle = 117.2f,
-                    useCenter = false,
-                    topLeft = Offset(c.x - r, c.y - r),
-                    size = Size(r * 2f, r * 2f),
-                    style = Stroke(width = band * u)
-                )
-            }
-            seg(210f, Color(0xFF6E1B22), Zone.END)
-            seg(90f, Color(0xFF1B3245), Zone.LOCK)
-            seg(330f, Color(0xFF1B3245), Zone.BACK)
-            val hub = if (live.paused) KW.Amber else KW.Teal
-            drawCircle(if (pressed == Zone.PAUSE) lerp(hub, Color.White, 0.35f) else hub, HUB_R * u, c)
+            modifier = Modifier.clickable(onClick = onLock)
+        )
+        CtrlRow(
+            y = 128, height = 50, width = 156,
+            background = if (live.paused) KW.Amber else KW.Teal,
+            label = if (live.paused) "다시 시작" else "일시정지",
+            textColor = KW.Ink,
+            icon = { u ->
+                if (live.paused) {
+                    drawPath(Path().apply {
+                        moveTo(4f * u, 1f * u)
+                        lineTo(23f * u, 12f * u)
+                        lineTo(4f * u, 23f * u)
+                        close()
+                    }, KW.Ink)
+                } else {
+                    drawRoundRect(KW.Ink, Offset(3f * u, 0f), Size(7f * u, 24f * u), CornerRadius(2f * u))
+                    drawRoundRect(KW.Ink, Offset(14f * u, 0f), Size(7f * u, 24f * u), CornerRadius(2f * u))
+                }
+            },
+            modifier = Modifier.clickable(onClick = onPauseResume)
+        )
+    }
+}
 
-            fun at(x: Float, y: Float) = Offset(c.x + x * u, c.y + y * u)
-            fun rect(x: Float, y: Float, w: Float, h: Float, rad: Float, color: Color) =
-                drawRoundRect(color, at(x, y), Size(w * u, h * u), CornerRadius(rad * u, rad * u))
-            // 종료 ■
-            rect(-8f, -92f, 16f, 16f, 3.5f, Color(0xFFFF8A80))
-            // 가운데 ‖ 또는 ▶
-            if (live.paused) {
-                drawPath(Path().apply {
-                    moveTo(at(-10f, -28f).x, at(-10f, -28f).y)
-                    lineTo(at(16f, -12f).x, at(16f, -12f).y)
-                    lineTo(at(-10f, 4f).x, at(-10f, 4f).y)
-                    close()
-                }, KW.Ink)
-            } else {
-                rect(-14f, -28f, 10f, 32f, 3f, KW.Ink)
-                rect(4f, -28f, 10f, 32f, 3f, KW.Ink)
+/** 가운데 정렬된 알약 모양 줄. 아이콘은 24×24 칸에 직접 그리고, 세 줄의 아이콘 · 글자 시작 위치를 맞춘다. */
+@Composable
+private fun CtrlRow(
+    y: Int,
+    height: Int,
+    width: Int,
+    background: Color,
+    label: String,
+    textColor: Color,
+    icon: DrawScope.(Float) -> Unit,
+    modifier: Modifier,
+    fill: () -> Float = { 0f }
+) {
+    val left = (200 - width) / 2
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .offset(x = left.dp, y = y.dp)
+            .width(width.dp)
+            .height(height.dp)
+            .clip(RoundedCornerShape(50))
+            .background(background)
+            .drawBehind {
+                val f = fill()
+                if (f > 0f) drawRect(Color(0xFFFF7A6E), size = Size(size.width * f, size.height))
             }
-            // 잠금 자물쇠
-            drawArc(
-                color = KW.Text, startAngle = 180f, sweepAngle = 180f, useCenter = false,
-                topLeft = at(-76.5f, 3f), size = Size(11f * u, 13f * u), style = Stroke(width = 3f * u)
-            )
-            rect(-80f, 9.5f, 18f, 14f, 3f, KW.Text)
-            // 뒤로 ‹
-            drawPath(Path().apply {
-                moveTo(at(75f, 4f).x, at(75f, 4f).y)
-                lineTo(at(65f, 14f).x, at(65f, 14f).y)
-                lineTo(at(75f, 24f).x, at(75f, 24f).y)
-            }, KW.Text, style = Stroke(width = 4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            // 길게 누르는 동안 테두리가 차오른다
-            if (hold.value > 0f) {
-                val pr = 95f * u
-                drawArc(
-                    color = Color(0xFFFF5449), startAngle = 270f, sweepAngle = 360f * hold.value, useCenter = false,
-                    topLeft = Offset(c.x - pr, c.y - pr), size = Size(pr * 2f, pr * 2f),
-                    style = Stroke(width = 9f * u, cap = StrokeCap.Round)
-                )
-            }
-        }
-        WText("종료", size = 18.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(y = (-64).dp))
-        WText("잠금", size = 17.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(x = (-71).dp, y = 35.dp))
-        WText("뒤로", size = 17.sp, weight = FontWeight.ExtraBold, modifier = Modifier.offset(x = 71.dp, y = 35.dp))
-        val center = when {
-            hint || hold.value > 0f -> "꾹 눌러 종료"
-            live.paused -> "다시 시작"
-            else -> "일시정지"
-        }
-        WText(center, color = KW.Ink, size = fitSp(center, 78f, 18f), weight = FontWeight.Black, modifier = Modifier.offset(y = 21.dp))
+            .then(modifier)
+            .padding(start = (40 - left).dp)
+    ) {
+        Canvas(modifier = Modifier.width(24.dp).height(24.dp)) { icon(size.width / 24f) }
+        Spacer(Modifier.width(9.dp))
+        WText(label, color = textColor, size = fitSp(label, 98f, 25f), weight = FontWeight.Black, align = TextAlign.Start)
     }
 }
