@@ -102,8 +102,8 @@ dependencies {
     implementation("androidx.compose.runtime:runtime")
 
     // Wear OS Compose (ScalingLazyColumn etc.)
-    implementation("androidx.wear.compose:compose-material:1.3.1")
-    implementation("androidx.wear.compose:compose-foundation:1.3.1")
+    implementation("androidx.wear.compose:compose-material:1.4.1")
+    implementation("androidx.wear.compose:compose-foundation:1.4.1")
 
     // Real GPS: FusedLocationProviderClient (LocationRequest.Builder, Priority)
     implementation("com.google.android.gms:play-services-location:21.3.0")

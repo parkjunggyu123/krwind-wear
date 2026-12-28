@@ -35,6 +35,7 @@ jobs:
           disable-animations: false
           script: |
             adb install -g app/build/outputs/apk/debug/app-debug.apk
+            pip install -q pillow --break-system-packages
             python3 tools/emutest/run.py
       - if: always()
         uses: actions/upload-artifact@v4

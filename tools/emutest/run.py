@@ -16,7 +16,7 @@ def tap(x, y): sh('shell', 'input', 'tap', str(int(x * K)), str(int(y * K))); ti
 def hold(x, y, ms): sh('shell', 'input', 'swipe', *[str(int(v * K)) for v in (x, y, x, y)], str(ms)); time.sleep(1.2)
 def swipe(x1, y1, x2, y2, ms=250): sh('shell', 'input', 'swipe', *[str(int(v * K)) for v in (x1, y1, x2, y2)], str(ms)); time.sleep(1.4)
 left = lambda: swipe(160, 100, 35, 100)
-right = lambda: swipe(60, 100, 190, 100)
+right = lambda: swipe(70, 100, 185, 100)
 up = lambda: swipe(100, 150, 100, 70, 500)
 down = lambda: swipe(100, 70, 100, 150, 500)
 def nodes():
@@ -27,7 +27,7 @@ def nodes():
         time.sleep(1)
     return []
 def texts(): return [q[0] for q in nodes()]
-def find(t, scroll=12, act=True, ms=0):
+def find(t, scroll=9, act=True, ms=0):
     for i in range(scroll + 1):
         for q in nodes():
             cy = (q[2] + q[4]) / 2 / K
@@ -40,7 +40,12 @@ def ok(name, cond, extra=''): say('통과 ' if cond else '실패!', name, extra)
 def crashes():
     x = sh('logcat', '-d', '-b', 'crash'); return x if PKG in x else ''
 def alive(): return bool(sh('shell', 'pidof', PKG).strip())
-def start(): sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); time.sleep(5)
+def top(): return PKG in ''.join(l for l in sh('shell', 'dumpsys', 'activity', 'activities').splitlines() if 'ResumedActivity' in l)
+def start():
+    sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity')
+    for _ in range(20):
+        time.sleep(2)
+        if top() and any(('종목' in x or '기록' in x or '설정' in x) for x in texts()): return
 def rec(): return 'RecordingForegroundService' in sh('shell', 'dumpsys', 'activity', 'services', PKG)
 # --- 가짜 GPS: 바다 위 임의의 점(실제 기록과 무관)에서 북동쪽으로 약 15노트
 gps = {'on': True, 'v': 7.7}
@@ -52,12 +57,18 @@ def feed():
         S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{gps['v'] * 1.943844:.2f}"], capture_output=True); time.sleep(.8)
 threading.Thread(target=feed, daemon=True).start()
 def step(f):
+    if not top(): start()
+    t0 = time.time()
     try: f()
     except Exception as e: say('실패!', f.__name__, repr(e)[:200])
-    c = crashes()
+    say('  걸린 시간', round(time.time() - t0)); c = crashes()
     if c or (not alive()): say('실패! 앱이 꺼짐:', f.__name__, c[:3000]); shot('crash-' + f.__name__); sh('logcat', '-b', 'crash', '-c'); start()
 sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); sh('shell', 'svc', 'power', 'stayon', 'true')
 sh('logcat', '-c'); sh('logcat', '-b', 'crash', '-c')
+for _ in range(60):
+    if sh('shell', 'getprop', 'sys.boot_completed').strip() == '1' and 'Starting' not in ' '.join(texts()): break
+    time.sleep(3)
+time.sleep(20)
 def home():
     start(); t = texts(); shot('종목선택'); ok('첫 화면', any('종목 선택' in x for x in t), t[:8])
     left(); t = texts(); shot('활동기록'); ok('밀어서 활동 기록', any('활동 기록' in x for x in t), t[:4])
@@ -94,9 +105,9 @@ def main_record():
     find('화면 잠금', scroll=0); time.sleep(3); t = texts(); shot('다시잠금'); ok('컨트롤에서 잠금', '종료' not in t, t); unlock()
     sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); t = texts(); shot('뒤로'); ok('뒤로 눌러도 기록 계속', rec(), t)
     find('기록 화면 열기', scroll=1); time.sleep(2); shot('기록으로-복귀')
-    sh('shell', 'svc', 'power', 'stayon', 'false'); sh('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); time.sleep(25); shot('화면끔'); ok('화면 꺼도 기록 계속', rec() and alive())
-    sh('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); time.sleep(3); sh('shell', 'svc', 'power', 'stayon', 'true'); shot('화면켬')
-    ok('켜면 앱이 그대로', PKG in sh('shell', 'dumpsys', 'activity', 'activities').split('ResumedActivity')[-1][:300])
+    sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '10000'); sh('shell', 'svc', 'power', 'stayon', 'false'); time.sleep(30); say('화면 상태', re.findall(r'mWakefulness=\w+', sh('shell', 'dumpsys', 'power')), '앱이 앞에', top()); shot('화면끔'); ok('화면 꺼도 기록 계속', rec() and alive())
+    sh('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); time.sleep(4); sh('shell', 'svc', 'power', 'stayon', 'true'); sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); shot('화면켬')
+    ok('켜면 앱이 그대로', top()); say(texts()); top() or start()
     finish('윈드포일'); up(); shot('저장-아래')
 def share():
     ok('폰으로 보내기 버튼', find('폰으로 보내기', scroll=5)); time.sleep(5); shot('폰으로보내기'); say('보내기 화면', texts()); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); ok('보내기 닫기', alive())
@@ -134,7 +145,16 @@ try:
     for s in json.load(open(OUT + '/tracks/index.json')) if os.path.exists(OUT + '/tracks/index.json') else []:
         say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
 except Exception as e: say('index', repr(e))
-say('== 마구 누르기'); start(); r = sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '--pct-majornav', '0', '-s', '7', '3000', t=500)
+say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 3000 2>&1', t=500)
 ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), r[-300:] + crashes()[:3000])
 open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
 say('실패 수', sum('실패!' in x for x in LOG))
+import base64, glob, io
+from PIL import Image
+fs = sorted(glob.glob(OUT + '/*.png')); im = Image.new('RGB', (8 * 160, (len(fs) + 7) // 8 * 160))
+for i, f in enumerate(fs):
+    try: im.paste(Image.open(f).convert('RGB').resize((158, 158)), (i % 8 * 160, i // 8 * 160))
+    except Exception: pass
+b = io.BytesIO(); im.save(b, 'JPEG', quality=72); d = base64.b64encode(b.getvalue()).decode()
+print('이름', '|'.join(os.path.basename(f)[:-4] for f in fs))
+for i in range(0, len(d), 3000): print('IMG', d[i:i + 3000])
