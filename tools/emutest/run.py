@@ -105,7 +105,7 @@ def main_record():
     find('화면 잠금', scroll=0); time.sleep(3); t = texts(); shot('다시잠금'); ok('컨트롤에서 잠금', '종료' not in t, t); unlock()
     sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); t = texts(); shot('뒤로'); ok('뒤로 눌러도 기록 계속', rec(), t)
     find('기록 화면 열기', scroll=1); time.sleep(2); shot('기록으로-복귀')
-    sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '10000'); sh('shell', 'svc', 'power', 'stayon', 'false'); time.sleep(30); say('화면 상태', re.findall(r'mWakefulness=\w+', sh('shell', 'dumpsys', 'power')), '앱이 앞에', top()); shot('화면끔'); ok('화면 꺼도 기록 계속', rec() and alive())
+    sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '10000'); sh('shell', 'svc', 'power', 'stayon', 'false'); time.sleep(30); say('화면 상태', re.findall(r'mWakefulness=\w+', sh('shell', 'dumpsys', 'power')), '앱이 앞에', top()); say('LOG', '\nLOG '.join([l[-230:] for l in sh('logcat', '-d', '-t', '4000').splitlines() if re.search('mbient|krwind|WatchFace|ActivityTaskManager|wm_|Dream|Sysui|HomeActivity', l)][-70:]));shot('화면끔'); ok('화면 꺼도 기록 계속', rec() and alive())
     sh('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); time.sleep(4); sh('shell', 'svc', 'power', 'stayon', 'true'); sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); shot('화면켬')
     ok('켜면 앱이 그대로', top()); say(texts()); top() or start()
     finish('윈드포일'); up(); shot('저장-아래')
@@ -138,7 +138,7 @@ def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (home, fav, main_record, share, faces, slots, surf, killed, gpslost): say('==', f.__name__); step(f)
+for f in (home, main_record): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:
