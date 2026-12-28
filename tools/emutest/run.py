@@ -86,7 +86,7 @@ def setup():
     addgear('6.2'); addgear('5.4'); t = texts(); shot('장비-세일'); ok('세일 두 개', '5.4' in t and '6.2' in t and '다음 (2)' in t, t); find('다음 (2)', scroll=0)
     find('직접 입력', scroll=0); [key(c) for c in '118']; shot('장비-리터'); tap(100, 171); t = texts(); shot('장비-폭물음'); ok('폭 물어보기', any('배의 폭' in x for x in t) and '폭 없이 추가' in t, t)
     [key(c) for c in '720']; tap(100, 171); ok('폭 720은 안 받음', any('처럼 넣어' in x for x in texts())); shot('장비-폭틀림'); key('⌫'); shot('장비-폭'); tap(100, 171); t = texts(); shot('장비-배'); ok('배와 폭', '118L' in t and '72cm' in t, t)
-    find('다음 (1)', scroll=0); addgear('870'); shot('장비-프론트'); find('다음 (1)', scroll=0); t = texts(); ok('백윙', any('내 백윙' in x for x in t), t); find('없어요', scroll=0)
+    find('다음 (1)', scroll=0); addgear('870'); shot('장비-프론트'); find('다음 (1)', scroll=0); t = texts(); ok('백윙', any('내 백윙' in x for x in t), t); find('없어요', scroll=0); find('없어요', scroll=0)
     t = texts(); shot('처음-위치'); ok('위치 화면', '허용하기' in t, t); find('허용하기', scroll=0); time.sleep(3); t = texts(); shot('처음-허용창'); say('허용 창', t)
     find('While using', scroll=4) or find('앱 사용 중', scroll=2); time.sleep(2); t = texts(); shot('처음-끝'); ok('준비 끝', '준비 끝!' in t, t); ok('위치 허용됨', any('바꿀 수' in x for x in t), t)
     find('기록하러 가기', scroll=0); t = texts(); shot('오늘장비'); ok('내 장비만 나옴', any('오늘 뭐 탈까요' in x for x in t) and '5.4' in t and '6.2' in t and '6.0' not in t, t)
