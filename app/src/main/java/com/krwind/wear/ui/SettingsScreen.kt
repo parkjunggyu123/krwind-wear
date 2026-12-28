@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,89 +30,300 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Sports
+import com.krwind.wear.service.LiveState
 import com.krwind.wear.util.Buzz
 import com.krwind.wear.util.Format
-import java.util.Locale
-
-private data class SettingsSnapshot(
-    val faceStyle: String,
-    val unit: String,
-    val hrOn: Boolean,
-    val buzzOn: Boolean,
-    val buzzStrength: Int,
-    val buzzDurationMs: Int,
-    val buzzCount: Int,
-    val buzzMinKts: Float,
-    val autoTrimNote: Boolean
-)
-
-private fun snapshotOf(p: AppPrefs) = SettingsSnapshot(
-    faceStyle = p.faceStyle,
-    unit = p.unit,
-    hrOn = p.hrOn,
-    buzzOn = p.buzzOn,
-    buzzStrength = p.buzzStrength,
-    buzzDurationMs = p.buzzDurationMs,
-    buzzCount = p.buzzCount,
-    buzzMinKts = p.buzzMinKts,
-    autoTrimNote = p.autoTrimNote
-)
 
 private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형", "pro" to "프로")
 private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
 
+/** 진동 느낌 한 가지 = 세기 · 길이 · 횟수 묶음. 저장은 예전처럼 세 값으로 한다. */
+private class BuzzFeel(val name: String, val strength: Int, val durationMs: Int, val count: Int)
+
+private val BUZZ_FEELS = listOf(
+    BuzzFeel("약하게", 100, 300, 1),
+    BuzzFeel("보통", 180, 500, 2),
+    BuzzFeel("강하게", 255, 800, 3)
+)
+
+/** 예전 버전에서 따로 고른 세기도 가장 가까운 이름으로 보여 준다 (누르기 전에는 값이 바뀌지 않는다). */
+private fun feelOf(p: AppPrefs): Int = when {
+    p.buzzStrength < 140 -> 0
+    p.buzzStrength < 230 -> 1
+    else -> 2
+}
+
+/** 미리보기에 넣는 예시 값 */
+private val SAMPLE = LiveState(
+    recording = true, sportKey = "Windfoil", speedKts = 18.24f, maxKts = 22.31f, avgKts = 14.6f, distM = 8420.0,
+    elapsedSec = 1935L, headingDeg = 45f, foilPct = 62, hrBpm = 128, best2s = 22.1f, best10s = 21.4f, best500m = 19.8f
+)
+
+private const val VIEW_MAIN = 0
+private const val VIEW_EDIT = 1
+private const val VIEW_MORE = 2
+
 /**
- * 5) 설정 화면 — SharedPreferences 에 저장되고, 행을 터치할 때마다 다음 값으로 순환한다.
- *    화면 스타일 · 단위(km/h↔kts) · 심박(기본 OFF) · 진동(켜기/세기/길이/횟수/최소속도/테스트) · 자동 트림 메모
+ * 5) 설정 화면 — 첫 화면이 곧 내 기록 화면의 그림이다.
+ *    화살표로 스타일을 바꾸고, "수치 바꾸기"에서 바꿀 숫자를 직접 누른다.
+ *    아래로 내리면 자주 쓰는 설정, 나머지는 "더 보기".
  */
 @Composable
 fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onInner: (Boolean) -> Unit, onBack: () -> Unit) {
-    val context = LocalContext.current
     var rev by remember { mutableStateOf(0) }
-    var askClearPb by remember { mutableStateOf(false) }
-    val s = remember(rev) { snapshotOf(prefs) }
-
+    var view by remember { mutableStateOf(VIEW_MAIN) }
     // 수치를 고르는 중인 자리 (없으면 -1)
     var slot by remember { mutableStateOf(-1) }
-    LaunchedEffect(slot >= 0) { onInner(slot >= 0) }
-    if (slot >= 0) {
-        MetricPicker(
-            title = SLOT_NAMES[s.faceStyle]?.getOrNull(slot) ?: "",
-            current = prefs.slotsFor(s.faceStyle).getOrNull(slot) ?: "",
-            onPick = {
-                prefs.setSlot(s.faceStyle, slot, it)
-                slot = -1
-                rev++
-                onChanged()
-            },
-            onBack = { slot = -1 }
-        )
-        return
-    }
-
-    BackHandler { onBack() }
+    // 안쪽 화면에 다녀와도 보던 자리에 그대로
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
 
     fun bump() {
         rev++
         onChanged()
     }
 
+    LaunchedEffect(view, slot) { onInner(view != VIEW_MAIN || slot >= 0) }
+
+    val face = remember(rev) { prefs.faceStyle }
+    val slots = remember(rev) { prefs.slotsFor(prefs.faceStyle) }
+    when {
+        slot >= 0 -> MetricPicker(
+            title = SLOT_NAMES[face]?.getOrNull(slot) ?: "",
+            current = slots.getOrNull(slot) ?: "",
+            onPick = {
+                prefs.setSlot(face, slot, it)
+                slot = -1
+                bump()
+            },
+            onBack = { slot = -1 }
+        )
+
+        view == VIEW_EDIT -> SlotEditor(face, prefs.unit, slots, onSlot = { slot = it }, onBack = { view = VIEW_MAIN })
+
+        view == VIEW_MORE -> MoreSettings(prefs, rev, ::bump, onBack = { view = VIEW_MAIN })
+
+        else -> MainSettings(prefs, rev, face, slots, listState, ::bump, onEdit = { view = VIEW_EDIT }, onMore = { view = VIEW_MORE }, onBack = onBack)
+    }
+}
+
+@Composable
+private fun MainSettings(
+    prefs: AppPrefs,
+    rev: Int,
+    face: String,
+    slots: List<String>,
+    listState: ScalingLazyListState,
+    bump: () -> Unit,
+    onEdit: () -> Unit,
+    onMore: () -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+    val context = LocalContext.current
     val hrPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) prefs.hrOn = true
         bump()
     }
 
+    SettingsList(listState) {
+        item {
+            fun turn(step: Int) {
+                val at = FACE_OPTIONS.indexOfFirst { it.first == face }.coerceAtLeast(0)
+                prefs.faceStyle = FACE_OPTIONS[(at + step + FACE_OPTIONS.size) % FACE_OPTIONS.size].first
+                bump()
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                WText(FACE_OPTIONS.firstOrNull { it.first == face }?.second ?: "클래식", color = KW.Teal, size = 17.sp, weight = FontWeight.ExtraBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Arrow("‹") { turn(-1) }
+                    Box(
+                        modifier = Modifier
+                            .size(110.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, KW.Border, CircleShape)
+                            .clickable(onClick = onEdit)
+                    ) {
+                        RecordFace(face, SAMPLE, prefs.unit, slots, false)
+                    }
+                    Arrow("›") { turn(1) }
+                }
+                SmallPill("수치 바꾸기", background = KW.Teal, borderColor = KW.Teal, textColor = KW.Ink, onClick = onEdit)
+            }
+        }
+        item {
+            val always = remember(rev) { prefs.screenAlwaysOn }
+            SettingRow("화면 켜짐", if (always) "항상" else "손목 들 때", note = if (always) "배터리를 더 써요" else null) {
+                prefs.screenAlwaysOn = !always
+                bump()
+            }
+        }
+        item {
+            val on = remember(rev) { prefs.hrOn }
+            SettingRow("심박", if (on) "켜짐" else "꺼짐", on = on, note = if (on) "배터리를 더 써요" else null) {
+                val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BODY_SENSORS) == PackageManager.PERMISSION_GRANTED
+                if (on || allowed) {
+                    prefs.hrOn = !on
+                    bump()
+                } else {
+                    hrPermLauncher.launch(Manifest.permission.BODY_SENSORS)
+                }
+            }
+        }
+        item {
+            val on = remember(rev) { prefs.buzzOn }
+            SettingRow("최고 속도 진동", if (on) "켜짐" else "꺼짐", on = on) {
+                prefs.buzzOn = !on
+                bump()
+            }
+        }
+        item { SmallPill("더 보기 ›", onClick = onMore) }
+        item { SmallPill("‹ 종목 선택", onClick = onBack) }
+    }
+}
+
+/** 어쩌다 한 번 바꾸는 설정 */
+@Composable
+private fun MoreSettings(prefs: AppPrefs, rev: Int, bump: () -> Unit, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    val context = LocalContext.current
+    var askClearPb by remember { mutableStateOf(false) }
+
+    SettingsList(rememberScalingLazyListState(initialCenterItemIndex = 1)) {
+        item { WText("더 보기", color = KW.Teal, size = 17.sp, weight = FontWeight.ExtraBold) }
+        item {
+            val unit = remember(rev) { prefs.unit }
+            SettingRow("속도 단위", Format.unitLabel(unit)) {
+                prefs.unit = if (unit == "kmh") "kts" else "kmh"
+                bump()
+            }
+        }
+        item {
+            val all = remember(rev) { prefs.allPages }
+            SettingRow("화면 개수", if (all) "전부" else "간단히", note = if (all) "밀어서 모든 화면을 봐요" else "고른 화면과 컨트롤만") {
+                prefs.allPages = !all
+                bump()
+            }
+        }
+        item {
+            val feel = remember(rev) { feelOf(prefs) }
+            // 누르면 바로 한 번 울려서 느낌을 알 수 있다
+            SettingRow("진동 느낌", BUZZ_FEELS[feel].name) {
+                val next = BUZZ_FEELS[(feel + 1) % BUZZ_FEELS.size]
+                prefs.buzzStrength = next.strength
+                prefs.buzzDurationMs = next.durationMs
+                prefs.buzzCount = next.count
+                Buzz.vibrate(context, prefs)
+                bump()
+            }
+        }
+        item {
+            val min = remember(rev) { prefs.buzzMinKts }
+            SettingRow("진동 시작", Format.speedText(min, prefs.unit) + " " + Format.unitLabel(prefs.unit), note = "이보다 빠를 때만 울려요") {
+                val at = MIN_KTS_OPTIONS.indexOfFirst { it >= min - 0.01f }
+                prefs.buzzMinKts = MIN_KTS_OPTIONS[(at + 1) % MIN_KTS_OPTIONS.size]
+                bump()
+            }
+        }
+        item {
+            val on = remember(rev) { prefs.autoTrimNote }
+            SettingRow("차 이동 알림", if (on) "켜짐" else "꺼짐", on = on, note = "차로 간 구간이 섞이면 알려 줘요") {
+                prefs.autoTrimNote = !on
+                bump()
+            }
+        }
+        item {
+            // 잘못 저장된 최고 속도를 지운다 (활동 기록은 그대로). 실수 방지로 두 번 눌러야 한다.
+            val sport = Sports.byKey(prefs.lastSport)
+            val pb = remember(rev) { prefs.getPb(sport.key) }
+            SettingRow(
+                "내 최고 지우기",
+                if (pb > 0f) Format.speedText(pb, prefs.unit) else "없음",
+                on = pb > 0f,
+                warn = askClearPb,
+                note = if (askClearPb) "한 번 더 누르면 지워져요" else sport.koreanName + " 최고 속도만"
+            ) {
+                if (askClearPb) prefs.setPb(sport.key, 0f)
+                askClearPb = !askClearPb && pb > 0f
+                bump()
+            }
+        }
+        item { SmallPill("‹ 설정", onClick = onBack) }
+    }
+}
+
+/** 화면별로 누를 수 있는 자리 (지름 200 기준 x, y, 폭, 높이 — 순서는 SLOT_NAMES 와 같다) */
+private class Zone(val x: Int, val y: Int, val w: Int, val h: Int)
+
+private val ZONES: Map<String, List<Zone>> = mapOf(
+    "classic" to listOf(Zone(22, 31, 156, 29), Zone(9, 107, 182, 34), Zone(33, 146, 65, 40), Zone(102, 146, 65, 40)),
+    "bigspeed" to listOf(Zone(41, 129, 57, 40), Zone(102, 129, 57, 40)),
+    "pro" to listOf(Zone(19, 88, 79, 35), Zone(102, 88, 79, 35), Zone(19, 127, 79, 35), Zone(102, 127, 79, 35))
+)
+
+/** 실제 크기의 기록 화면에서 바꿀 숫자를 직접 누른다. 시각 자리에는 "완료"가 온다. */
+@Composable
+private fun SlotEditor(face: String, unit: String, slots: List<String>, onSlot: (Int) -> Unit, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(KW.Black)
+    ) {
+        RecordFace(face, SAMPLE, unit, slots, false)
+        (ZONES[face] ?: emptyList()).forEachIndexed { i, z ->
+            Box(
+                modifier = Modifier
+                    .offset(z.x.dp, z.y.dp)
+                    .size(z.w.dp, z.h.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(KW.Amber.copy(alpha = 0.10f))
+                    .border(1.5.dp, KW.Amber, RoundedCornerShape(10.dp))
+                    .clickable { onSlot(i) }
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (face == "bigspeed") 22.dp else 4.dp)
+                .size(86.dp, 26.dp)
+                .clip(CircleShape)
+                .background(KW.Teal)
+                .clickable(onClick = onBack)
+        ) {
+            WText("완료", color = KW.Ink, size = 15.sp, weight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+private fun Arrow(text: String, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(38.dp, 72.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        WText(text, color = KW.Teal, size = 38.sp, weight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun SettingsList(state: ScalingLazyListState, content: ScalingLazyListScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -116,226 +331,12 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onInner: (Boolean) ->
     ) {
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            state = rememberScalingLazyListState(),
-            contentPadding = PaddingValues(top = 36.dp, bottom = 36.dp, start = 6.dp, end = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            item {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    WText("설정", color = KW.Teal, size = 17.sp, weight = FontWeight.Bold)
-                    WText("누르면 바뀌어요", color = KW.TextDim, size = 12.sp, weight = FontWeight.Bold)
-                }
-            }
-
-            item {
-                SettingRow(
-                    title = "화면 스타일",
-                    value = FACE_OPTIONS.firstOrNull { it.first == s.faceStyle }?.second ?: "클래식",
-                    note = "기록할 때 나오는 화면",
-                    onClick = {
-                        val keys = FACE_OPTIONS.map { it.first }
-                        val i = keys.indexOf(s.faceStyle)
-                        prefs.faceStyle = keys[(i + 1) % keys.size]
-                        bump()
-                    }
-                )
-            }
-
-            // 고른 화면의 자리마다 보여 줄 수치
-            val names = SLOT_NAMES[s.faceStyle] ?: emptyList()
-            val slots = prefs.slotsFor(s.faceStyle)
-            items(names.size) { i ->
-                SettingRow(
-                    title = names[i],
-                    value = METRIC_OPTIONS.firstOrNull { it.first == slots.getOrNull(i) }?.second ?: "",
-                    note = (FACE_OPTIONS.firstOrNull { it.first == s.faceStyle }?.second ?: "") + " 화면의 수치 고르기",
-                    onClick = { slot = i }
-                )
-            }
-
-            item {
-                val all = remember(rev) { prefs.allPages }
-                SettingRow(
-                    title = "화면 개수",
-                    value = if (all) "전부" else "간단히",
-                    note = if (all) "밀어서 모든 기록 화면을 봐요" else "고른 화면과 컨트롤만",
-                    onClick = {
-                        prefs.allPages = !all
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                val always = remember(rev) { prefs.screenAlwaysOn }
-                SettingRow(
-                    title = "기록 중 화면",
-                    value = if (always) "항상 밝게" else "손목 들 때만",
-                    note = if (always) "배터리를 많이 써요" else "내리면 어두워져 배터리를 아껴요",
-                    onClick = {
-                        prefs.screenAlwaysOn = !always
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "속도 단위",
-                    value = Format.unitLabel(s.unit),
-                    note = "거리도 km / NM 로 함께 바뀜",
-                    onClick = {
-                        prefs.unit = if (s.unit == "kmh") "kts" else "kmh"
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "심박 센서",
-                    value = if (s.hrOn) "켜짐" else "꺼짐",
-                    note = "기본 OFF · 배터리 약 25~30% 절약",
-                    valueColor = if (s.hrOn) KW.Teal else KW.TextDim,
-                    onClick = {
-                        if (s.hrOn) {
-                            prefs.hrOn = false
-                            bump()
-                        } else if (ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.BODY_SENSORS
-                            ) == PackageManager.PERMISSION_GRANTED
-                        ) {
-                            prefs.hrOn = true
-                            bump()
-                        } else {
-                            hrPermLauncher.launch(Manifest.permission.BODY_SENSORS)
-                        }
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "진동 알림",
-                    value = if (s.buzzOn) "켜짐" else "꺼짐",
-                    note = "최고 속도를 새로 세우면 진동",
-                    valueColor = if (s.buzzOn) KW.Teal else KW.TextDim,
-                    onClick = {
-                        prefs.buzzOn = !s.buzzOn
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "진동 세기",
-                    value = strengthLabel(s.buzzStrength),
-                    note = "약 · 중 · 강 · 최대",
-                    onClick = {
-                        prefs.buzzStrength = when {
-                            s.buzzStrength < 120 -> 120
-                            s.buzzStrength < 180 -> 180
-                            s.buzzStrength < 255 -> 255
-                            else -> 60
-                        }
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "진동 길이",
-                    value = s.buzzDurationMs.toString() + "ms",
-                    note = "200 ~ 1000 ms",
-                    onClick = {
-                        prefs.buzzDurationMs = if (s.buzzDurationMs >= 1000) 200 else s.buzzDurationMs + 100
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "진동 횟수",
-                    value = s.buzzCount.toString() + "회",
-                    note = "1 ~ 3회 · 회 사이 간격 0.12초",
-                    onClick = {
-                        prefs.buzzCount = if (s.buzzCount >= 3) 1 else s.buzzCount + 1
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "진동 최소 속도",
-                    value = String.format(Locale.US, "%.1f kts", s.buzzMinKts),
-                    note = "이보다 빠를 때만 진동",
-                    onClick = {
-                        val idx = MIN_KTS_OPTIONS.indexOfFirst { it >= s.buzzMinKts - 0.01f }
-                        prefs.buzzMinKts = MIN_KTS_OPTIONS[(idx + 1) % MIN_KTS_OPTIONS.size]
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "진동 테스트",
-                    value = "▶ 울려보기",
-                    note = "지금 설정대로 울려 봅니다",
-                    onClick = {
-                        Buzz.vibrate(context, prefs)
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                // 잘못 저장된 최고 속도를 지운다 (활동 기록은 그대로). 실수 방지로 두 번 눌러야 한다.
-                val sport = Sports.byKey(prefs.lastSport)
-                val pb = remember(rev) { prefs.getPb(sport.key) }
-                SettingRow(
-                    title = "내 최고 지우기",
-                    value = if (pb > 0f) Format.speedText(pb, s.unit) else "없음",
-                    note = if (askClearPb) "한 번 더 누르면 지워져요" else sport.koreanName + " 최고 속도만 지움",
-                    valueColor = if (askClearPb) KW.Red else KW.Teal,
-                    onClick = {
-                        if (askClearPb) prefs.setPb(sport.key, 0f)
-                        askClearPb = !askClearPb && pb > 0f
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                SettingRow(
-                    title = "차량 구간 알림",
-                    value = if (s.autoTrimNote) "켜짐" else "꺼짐",
-                    note = "차로 이동한 구간이 섞이면 알려 줌",
-                    valueColor = if (s.autoTrimNote) KW.Teal else KW.TextDim,
-                    onClick = {
-                        prefs.autoTrimNote = !s.autoTrimNote
-                        bump()
-                    }
-                )
-            }
-
-            item {
-                WText(
-                    "기록 · GPX 저장: Android/data/com.krwind.wear/files/tracks",
-                    color = KW.LockDim,
-                    size = 10.sp,
-                    weight = FontWeight.Bold,
-                    maxLines = 3
-                )
-            }
-
-            item { SmallPill("‹ 종목 선택", onClick = onBack) }
-        }
+            state = state,
+            autoCentering = AutoCenteringParams(itemIndex = 0),
+            contentPadding = PaddingValues(horizontal = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
     }
 }
 
@@ -370,52 +371,35 @@ private fun MetricPicker(title: String, current: String, onPick: (String) -> Uni
                     WText(name, color = if (on) KW.Ink else KW.Text, size = 20.sp, weight = FontWeight.ExtraBold)
                 }
             }
-            item { SmallPill("‹ 설정", onClick = onBack) }
+            item { SmallPill("‹ 뒤로", onClick = onBack) }
         }
     }
 }
 
-private fun strengthLabel(v: Int): String = when {
-    v < 120 -> "약"
-    v < 180 -> "중"
-    v < 255 -> "강"
-    else -> "최대"
-}
-
+/** 제목과 값만 크게. 꼭 알아야 할 때만 [note] 한 줄. */
 @Composable
 private fun SettingRow(
     title: String,
     value: String,
-    note: String,
-    valueColor: Color = KW.Teal,
+    on: Boolean = true,
+    warn: Boolean = false,
+    note: String? = null,
     onClick: () -> Unit
 ) {
     Column(
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(KW.Surface)
-            .border(1.dp, KW.Border, RoundedCornerShape(24.dp))
+            .background(KW.SurfaceHi)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp)
+            .padding(horizontal = 16.dp, vertical = 7.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            WText(
-                title,
-                color = KW.Text,
-                size = 16.sp,
-                weight = FontWeight.ExtraBold,
-                align = TextAlign.Start,
-                modifier = Modifier.weight(1f)
-            )
-            WText(
-                value + " ›",
-                color = valueColor,
-                size = 15.sp,
-                weight = FontWeight.Black,
-                align = TextAlign.End
-            )
+            WText(title, color = KW.Text, size = fitSp(title, 98f, 17f), weight = FontWeight.ExtraBold, align = TextAlign.Start, modifier = Modifier.weight(1f))
+            WText(value, color = if (warn) KW.Red else if (on) KW.Teal else KW.TextDim, size = fitSp(value, 70f, 17f), weight = FontWeight.Black, align = TextAlign.End)
         }
-        WText(note, color = KW.TextDim, size = 11.5.sp, weight = FontWeight.Bold, align = TextAlign.Start, maxLines = 2)
+        if (note != null) WText(note, color = if (warn) KW.Red else KW.TextMid, size = 12.sp, weight = FontWeight.Bold, align = TextAlign.Start)
     }
 }

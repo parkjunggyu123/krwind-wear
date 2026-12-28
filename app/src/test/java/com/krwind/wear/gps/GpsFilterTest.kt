@@ -120,4 +120,15 @@ class GpsFilterTest {
         val old = TrackCsv.decode("1,34.0,128.0,1.0,1.0,1.0,0.0,5.0,,1,e")
         assertTrue(old != null && old.gap && old.chipKts == null && abs(old.lat - 34.0) < 1e-9)
     }
+
+    @Test
+    fun 구간_최고는_순간_최고보다_클_수_없다() {
+        val tr = Track()
+        repeat(60) { i -> tr.go(1.0, 8.2 + (i % 3) * 0.6, 15f) }
+        val best = RollingBest()
+        val p = tr.end()
+        p.forEach { best.add(it) }
+        val top = p.maxOf { it.rawKts }
+        assertTrue(best.result().best2sKts!! <= top && best.result().best100mKts!! <= top)
+    }
 }

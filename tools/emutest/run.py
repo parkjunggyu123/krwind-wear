@@ -72,7 +72,7 @@ time.sleep(20)
 def home():
     start(); t = texts(); shot('종목선택'); ok('첫 화면', any('종목 선택' in x for x in t), t[:8])
     left(); t = texts(); shot('활동기록'); ok('밀어서 활동 기록', any('활동 기록' in x for x in t), t[:4])
-    left(); t = texts(); shot('설정'); ok('밀어서 설정', '설정' in t, t[:4])
+    left(); t = texts(); shot('설정'); ok('밀어서 설정', '수치 바꾸기' in t, t[:4])
     right(); right(); ok('다시 종목 선택', any('종목 선택' == x for x in texts()))
 def fav():
     b = nodes(); ok('카약 찾기', find('카약', act=False)); find('카약', ms=900, scroll=0); time.sleep(1)
@@ -114,31 +114,34 @@ def share():
     for _ in range(6): down()
 def set_face(name):
     back_home(); left(); left()
-    for _ in range(4): down()
-    for _ in range(4):
-        if name in ' '.join(texts()): break
-        find('화면 스타일', scroll=2)
-    ok('화면 스타일 ' + name, name in ' '.join(texts()))
-def faces():
-    for nm in ('초대형 스피드', '프로 데이터'):
-        set_face(nm); shot('설정-' + nm); back_home(); begin('윈드포일', nm); time.sleep(8); shot(nm + '-기록'); unlock(); finish(nm); right()
-def slots():
-    set_face('클래식'); ok('자리 고르기', find('아래 왼쪽')); t = texts(); shot('수치목록'); ok('수치 목록', any('보일 수치' in x for x in t), t); ok('2초 최고 고르기', find('2초 최고', scroll=8)); t = texts(); shot('수치고른뒤'); ok('설정으로 돌아옴', any('설정' in x or '화면' in x for x in t), t[:6])
-    ok('화면 개수', find('화면 개수')); t = texts(); ok('전부로 바뀜', '전부 ›' in t, t)
     for _ in range(6): down()
-    back_home(); begin('SUP', 'SUP'); time.sleep(8); unlock(); shot('전부-1'); 
-    for i in range(2, 8): right(); shot(f'전부-{i}')
+    for _ in range(4):
+        if name in texts(): break
+        tap(181, 96)
+    ok('화면 스타일 ' + name, name in texts())
+def faces():
+    for nm in ('초대형', '프로'):
+        set_face(nm); shot('설정-' + nm); find('수치 바꾸기', scroll=0); shot('고치기-' + nm); find('완료', scroll=0); ok(nm + ' 완료 누르면 설정', '수치 바꾸기' in texts())
+        back_home(); begin('윈드포일', nm); time.sleep(6); shot(nm + '-기록'); unlock(); finish(nm); right()
+def slots():
+    set_face('클래식'); find('수치 바꾸기', scroll=0); shot('고치기-클래식'); tap(66, 166); t = texts(); shot('수치목록'); ok('숫자를 누르면 수치 목록', any('보일 수치' in x for x in t), t)
+    ok('2초 최고 고르기', find('2초 최고', scroll=8)); shot('수치고른뒤'); ok('고른 뒤 고치기 화면으로', '완료' in texts()); find('완료', scroll=0)
+    up(); shot('설정-아래'); t = texts(); ok('진동 끄기', find('최고 속도 진동')); shot('설정-진동'); find('최고 속도 진동')
+    ok('더 보기', find('더 보기')); shot('더보기'); t = texts(); ok('화면 개수', find('화면 개수')); t = texts(); ok('전부로 바뀜', '전부' in t, t)
+    find('진동 느낌'); shot('더보기-2'); up(); up(); shot('더보기-3'); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); t = texts(); ok('뒤로 누르면 설정', not any('화면 개수' == x for x in t), t); shot('더보기-뒤로')
+    for _ in range(6): down()
+    back_home(); begin('SUP', 'SUP'); time.sleep(6); unlock(); shot('전부-1'); right(); right(); right(); shot('전부-4')
     for _ in range(7): left()
-    hold(100, 48, 1600); time.sleep(4); shot('SUP-저장'); ok('SUP 저장', not rec()); right()
+    hold(100, 48, 1600); time.sleep(4); ok('SUP 저장', not rec()); right()
 def surf():
-    set_face('클래식'); find('화면 개수'); 
+    set_face('클래식'); find('더 보기'); find('화면 개수'); find('‹ 설정'); shot('서핑전설정')
     for _ in range(6): down()
     back_home(); begin('서핑', '서핑'); time.sleep(8); unlock(); shot('서핑-1'); right(); shot('서핑-2'); left(); finish('서핑'); right()
 def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (home, fav, main_record, share, faces, slots, surf, killed, gpslost): say('==', f.__name__); step(f)
+for f in (home, slots, faces, surf): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:

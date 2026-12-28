@@ -12,6 +12,7 @@ class RollingBest {
     private var t = LongArray(1024)
     private var cum = DoubleArray(1024)
     private var n = 0
+    private var maxRaw = 0f
 
     private class Win(val size: Double) {
         var i = 0
@@ -37,6 +38,7 @@ class RollingBest {
         t[n] = p.tMs
         cum[n] = if (n == 0) 0.0 else cum[n - 1] + p.distM
         n++
+        maxRaw = max(maxRaw, p.rawKts)
         if (n < 2) return
         val dur = sec(n - 1)
 
@@ -87,13 +89,16 @@ class RollingBest {
         if (b == null || kts > b) w.best = kts
     }
 
+    /** 구간 평균이 순간 최고보다 빠를 수는 없다 (거리를 더할 때 생기는 몇 % 오차를 막는다) */
+    private fun cap(w: Win): Float? = w.best?.coerceAtMost(maxRaw)
+
     fun result(): BestSpeeds = BestSpeeds(
-        best2sKts = timeWins[0].best,
-        best5sKts = timeWins[1].best,
-        best10sKts = timeWins[2].best,
-        best20sKts = timeWins[3].best,
-        best100mKts = distWins[0].best,
-        best500mKts = distWins[1].best
+        best2sKts = cap(timeWins[0]),
+        best5sKts = cap(timeWins[1]),
+        best10sKts = cap(timeWins[2]),
+        best20sKts = cap(timeWins[3]),
+        best100mKts = cap(distWins[0]),
+        best500mKts = cap(distWins[1])
     )
 
     companion object {
