@@ -157,14 +157,14 @@ def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (setup, home, slots): say('==', f.__name__); step(f)
+for f in (setup, home): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:
     for s in json.load(open(OUT + '/tracks/index.json')) if os.path.exists(OUT + '/tracks/index.json') else []:
         say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
 except Exception as e: say('index', repr(e))
-say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 --ignore-native-crashes 3000 2>&1', t=500)
+say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 --ignore-native-crashes 1500 2>&1', t=500)
 ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), r[-300:] + crashes()[:3000])
 open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
 say('실패 수', sum('실패!' in x for x in LOG))

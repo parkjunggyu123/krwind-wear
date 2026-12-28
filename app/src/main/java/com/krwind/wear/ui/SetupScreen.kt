@@ -106,9 +106,9 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
 
     Box(modifier = Modifier.fillMaxSize().background(KW.Black)) {
         when (step) {
-            HELLO -> Page(top = 20.dp) {
-                Logo(43.dp)
-                Spacer(Modifier.height(5.dp))
+            HELLO -> Page(top = 13.dp) {
+                Logo(40.dp)
+                Spacer(Modifier.height(4.dp))
                 WText("윈드로그", size = 18.sp, weight = FontWeight.Black)
                 Spacer(Modifier.height(2.dp))
                 WText("내 종목에 맞게\n먼저 맞춰 볼까요?", color = KW.TextMid, size = 12.5.sp, weight = FontWeight.Bold, maxLines = 2)
