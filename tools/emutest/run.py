@@ -69,6 +69,10 @@ for _ in range(60):
     if sh('shell', 'getprop', 'sys.boot_completed').strip() == '1' and 'Starting' not in ' '.join(texts()): break
     time.sleep(3)
 time.sleep(20)
+def key(c):
+    i = '123⌫456.7890'.index(c); tap(35.5 + 43 * (i % 4), 68 + 35 * (i // 4))
+def addgear(v):
+    find('직접 입력', scroll=0); [key(c) for c in v]; tap(100, 171)
 def setup():
     sh('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_FINE_LOCATION'); sh('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_COARSE_LOCATION')
     start(); t = texts(); shot('처음-인사'); ok('처음 켜면 처음 설정', '시작하기' in t, t)
@@ -78,9 +82,16 @@ def setup():
     tap(100, 170); t = texts(); shot('처음-화면'); ok('추천 화면이 먼저', '프로 데이터' in t and any('추천' in x for x in t), t)
     tap(181, 96); t = texts(); shot('처음-화면2'); ok('화살표로 바뀜', '프로 데이터' not in t, t); tap(19, 96); ok('되돌아옴', '프로 데이터' in texts())
     find('이걸로 할게요', scroll=0); shot('처음-설정'); find('속도 단위', scroll=0); ok('노트로', '노트' in texts()); find('속도 단위', scroll=0); find('화면 켜짐', scroll=0); ok('항상', '항상' in texts()); find('화면 켜짐', scroll=0)
-    find('다음', scroll=0); t = texts(); shot('처음-위치'); ok('위치 화면', '허용하기' in t, t); find('허용하기', scroll=0); time.sleep(3); t = texts(); shot('처음-허용창'); say('허용 창', t)
+    find('다음', scroll=0); t = texts(); shot('처음-장비물음'); ok('장비 물어보기', any('등록할까요' in x for x in t), t); find('등록하기', scroll=0); shot('장비-빈목록')
+    addgear('6.2'); addgear('5.4'); t = texts(); shot('장비-세일'); ok('세일 두 개', '5.4' in t and '6.2' in t and '다음 (2)' in t, t); find('다음 (2)', scroll=0)
+    find('직접 입력', scroll=0); [key(c) for c in '118']; shot('장비-리터'); tap(100, 171); t = texts(); shot('장비-폭물음'); ok('폭 물어보기', any('배의 폭' in x for x in t) and '폭 없이 추가' in t, t)
+    [key(c) for c in '720']; tap(100, 171); ok('폭 720은 안 받음', any('처럼 넣어' in x for x in texts())); shot('장비-폭틀림'); key('⌫'); shot('장비-폭'); tap(100, 171); t = texts(); shot('장비-배'); ok('배와 폭', '118L' in t and '72cm' in t, t)
+    find('다음 (1)', scroll=0); addgear('870'); shot('장비-프론트'); find('다음 (1)', scroll=0); t = texts(); ok('백윙', any('내 백윙' in x for x in t), t); find('없어요', scroll=0)
+    t = texts(); shot('처음-위치'); ok('위치 화면', '허용하기' in t, t); find('허용하기', scroll=0); time.sleep(3); t = texts(); shot('처음-허용창'); say('허용 창', t)
     find('While using', scroll=4) or find('앱 사용 중', scroll=2); time.sleep(2); t = texts(); shot('처음-끝'); ok('준비 끝', '준비 끝!' in t, t); ok('위치 허용됨', any('바꿀 수' in x for x in t), t)
-    find('기록하러 가기', scroll=0); t = texts(); shot('처음-장비'); ok('고른 종목 장비로', any('윈드포일 장비' in x for x in t), t)
+    find('기록하러 가기', scroll=0); t = texts(); shot('오늘장비'); ok('내 장비만 나옴', any('오늘 뭐 탈까요' in x for x in t) and '5.4' in t and '6.2' in t and '6.0' not in t, t)
+    find('6.2', scroll=0); up(); shot('오늘장비-아래'); find('이걸로 시작', scroll=0); time.sleep(4); t = texts(); shot('오늘장비-GO'); ok('GO 화면에 장비', any('6.2m² · 118L' in x for x in t), t)
+    sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); ok('장비 추가', find('장비 추가', scroll=5)); t = texts(); ok('등록 화면 다시', any('내 세일' in x for x in t), t); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); ok('돌아오면 고르기', find('이걸로 시작', scroll=0, act=False))
     sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); ok('다시 켜면 안 나옴', '시작하기' not in t and '종목 선택' in t, t)
     # 이미 쓰던 사람: 설정은 있는데 처음 설정을 한 적은 없음
     sh('shell', 'am', 'force-stop', PKG); sh('shell', f"run-as {PKG} sed -i /setup_done/d shared_prefs/krwind_settings.xml"); say('남은 설정', len(re.findall('name=', sh('shell', f'run-as {PKG} cat shared_prefs/krwind_settings.xml'))))
@@ -99,6 +110,7 @@ def begin(sport, tag):
     for _ in range(14): down()
     ok(tag + ' 종목 누르기', find(sport)); t = texts(); shot(tag + '-장비')
     if any('이대로 시작' in x for x in t): find('이대로 시작')
+    elif any('이걸로 시작' in x for x in t): find('이걸로 시작', scroll=0)
     time.sleep(6); shot(tag + '-GO'); t = texts(); ok(tag + ' GPS 화면', 'GO' in t, t)
     tap(100, 145); time.sleep(4); ok(tag + ' 기록 서비스 시작', rec())
 def unlock(): hold(100, 90, 1500)
@@ -153,11 +165,13 @@ def surf():
     set_face('클래식'); find('더 보기'); find('화면 개수'); find('‹ 설정'); shot('서핑전설정')
     for _ in range(6): down()
     back_home(); begin('서핑', '서핑'); time.sleep(8); unlock(); shot('서핑-1'); right(); shot('서핑-2'); left(); finish('서핑'); right()
+def owngear():
+    back_home(); begin('윈드포일', '내장비'); time.sleep(8); unlock(); finish('내장비'); right()
 def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (setup, home): say('==', f.__name__); step(f)
+for f in (setup, home, owngear): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:

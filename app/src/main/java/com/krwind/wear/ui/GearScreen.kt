@@ -45,11 +45,26 @@ fun GearScreen(sport: Sport, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> 
     var gear by remember(sport.key) { mutableStateOf(prefs.gearFor(sport.key)) }
     var editing by remember(sport.key) { mutableStateOf<GearField?>(null) }
 
+    var own by remember(sport.key) { mutableStateOf(prefs.hasOwnGear(sport.key)) }
+    var adding by remember(sport.key) { mutableStateOf(false) }
+
+    if (adding) {
+        fun close() {
+            own = prefs.hasOwnGear(sport.key)
+            gear = prefs.gearFor(sport.key)
+            adding = false
+        }
+        OwnGearScreen(fields.filter { it.key != "angle" }, prefs, onBack = ::close, onDone = ::close)
+        return
+    }
+
     val f = editing
     BackHandler { if (editing != null) editing = null else onBack() }
 
     Box(modifier = Modifier.fillMaxSize().background(KW.Black)) {
-        if (f == null) {
+        if (f == null && own) {
+            TodayGear(sport, prefs, fields, gear, onPick = { k, v -> gear = prefs.setGear(sport.key, k, v) }, onAngle = { editing = it }, onAdd = { adding = true }, onBack = onBack, onDone = onDone)
+        } else if (f == null) {
             ScalingLazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = rememberScalingLazyListState(),
@@ -70,6 +85,7 @@ fun GearScreen(sport: Sport, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> 
                         WText("이대로 시작", color = KW.Ink, size = 23.sp, weight = FontWeight.Black)
                     }
                 }
+                item { SmallPill("+ 내 장비 등록", borderColor = KW.Teal, onClick = { adding = true }) }
                 items(fields.size) { i ->
                     val field = fields[i]
                     val v = gear[field.key].orEmpty()
@@ -107,6 +123,49 @@ fun GearScreen(sport: Sport, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> 
                 }
             }
         }
+    }
+}
+
+/** 등록한 장비만 보여 주고 오늘 쓸 것을 누른다. 지난번에 쓴 것이 먼저 골라져 있다. */
+@Composable
+private fun TodayGear(
+    sport: Sport,
+    prefs: AppPrefs,
+    fields: List<GearField>,
+    gear: Map<String, String>,
+    onPick: (String, String) -> Unit,
+    onAngle: (GearField) -> Unit,
+    onAdd: () -> Unit,
+    onBack: () -> Unit,
+    onDone: () -> Unit
+) {
+    val mine = remember(sport.key) { fields.map { it to prefs.ownGear(it.key) }.filter { it.second.isNotEmpty() } }
+    val angle = fields.firstOrNull { it.key == "angle" && !gear["back"].isNullOrEmpty() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        ScalingLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = rememberScalingLazyListState(),
+            contentPadding = PaddingValues(top = 13.dp, bottom = 66.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            item { WText("오늘 뭐 탈까요?", color = KW.Teal, size = 15.sp, weight = FontWeight.Black) }
+            items(mine.size) { i ->
+                val (f, list) = mine[i]
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    WText(if (f.key == "sail" || f.key == "wing") f.label + " m²" else f.label, color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold)
+                    list.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            row.forEach { v -> GearChip(f, v, v == gear[f.key]) { onPick(f.key, v) } }
+                        }
+                    }
+                }
+            }
+            if (angle != null) item { SmallPill("백윙 각도 " + gear["angle"].orEmpty().ifEmpty { "없음" }, onClick = { onAngle(angle) }) }
+            item { SmallPill("+ 장비 추가", onClick = onAdd) }
+            item { SmallPill("‹ 종목", onClick = onBack) }
+        }
+        BottomButton("이걸로 시작", 98.dp, lift = 6.dp, onClick = onDone)
+        FloatingDots(count = 3, current = 1, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

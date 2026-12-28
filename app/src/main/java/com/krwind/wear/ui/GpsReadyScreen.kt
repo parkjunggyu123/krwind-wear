@@ -204,7 +204,13 @@ fun GpsReadyScreen(
                         .clickable(onClick = onBack),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-                    WText(if (hasGear) "‹ 장비" else "‹ 종목", color = KW.TextMid, size = 16.sp, weight = FontWeight.Bold)
+                    // 내 장비를 골랐으면 무엇으로 타는지 바로 보이게 (누르면 다시 고른다)
+                    val back = when {
+                        !hasGear -> "‹ 종목"
+                        prefs.hasOwnGear(sport.key) -> "‹ " + Gear.mainText(prefs.gearFor(sport.key)).ifEmpty { "장비" }
+                        else -> "‹ 장비"
+                    }
+                    WText(back, color = KW.TextMid, size = fitSp(back, 124f, 16f), weight = FontWeight.Bold)
                 }
                 WText(sport.koreanName, color = KW.Text, size = fitSp(sport.koreanName, 160f, 25f), weight = FontWeight.ExtraBold)
                 WText(

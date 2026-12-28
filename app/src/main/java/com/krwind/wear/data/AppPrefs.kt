@@ -14,7 +14,7 @@ class AppPrefs(context: Context) {
 
     /** 처음 설정을 마쳤는지. 한 번이라도 앱을 쓴 사람(저장된 설정이 있음)은 마친 것으로 본다. */
     var setupDone: Boolean
-        get() = sp.getBoolean("setup_done", false) || sp.all.isNotEmpty()
+        get() = sp.getBoolean("setup_done", false) || sp.all.keys.any { !it.startsWith(KEY_OWN_GEAR) }
         set(value) {
             sp.edit().putBoolean("setup_done", value).apply()
         }
@@ -149,8 +149,24 @@ class AppPrefs(context: Context) {
     }
 
     /** 이 종목에서 마지막으로 고른 장비 (고른 적 없는 항목은 기본값, "선택 안 함"은 빈 글자) */
-    fun gearFor(sportKey: String): Map<String, String> =
-        Gear.fieldsFor(sportKey).associate { f -> f.key to (sp.getString(KEY_GEAR_PREFIX + sportKey + "_" + f.key, null) ?: f.default) }
+    fun gearFor(sportKey: String): Map<String, String> {
+        val fields = Gear.fieldsFor(sportKey)
+        fun saved(f: GearField) = sp.getString(KEY_GEAR_PREFIX + sportKey + "_" + f.key, null)
+        if (!hasOwnGear(sportKey)) return fields.associate { f -> f.key to (saved(f) ?: f.default) }
+        // 내 장비를 등록했으면 그 안에서만 고른다
+        val out = fields.associate { f -> f.key to OwnGear.current(ownGear(f.key), saved(f)) }
+        val angle = fields.firstOrNull { it.key == "angle" } ?: return out
+        return out + ("angle" to if (out["back"].isNullOrEmpty()) "" else saved(angle) ?: angle.default)
+    }
+
+    /** 내가 가진 장비 (종목이 달라도 같이 쓴다). 값 형식은 [Gear] 와 같다. */
+    fun ownGear(field: String): List<String> = sp.getString(KEY_OWN_GEAR + field, null).orEmpty().split('|').filter { it.isNotEmpty() }
+
+    fun setOwnGear(field: String, list: List<String>) {
+        sp.edit().putString(KEY_OWN_GEAR + field, list.joinToString("|")).apply()
+    }
+
+    fun hasOwnGear(sportKey: String): Boolean = Gear.fieldsFor(sportKey).any { ownGear(it.key).isNotEmpty() }
 
     fun setGear(sportKey: String, field: String, value: String): Map<String, String> {
         sp.edit().putString(KEY_GEAR_PREFIX + sportKey + "_" + field, value).apply()
@@ -170,6 +186,7 @@ class AppPrefs(context: Context) {
         private const val KEY_AUTO_TRIM_NOTE = "auto_trim_note"
         private const val KEY_LAST_SPORT = "last_sport"
         private const val KEY_FAVORITES = "fav_sports"
+        private const val KEY_OWN_GEAR = "own_gear_"
         private const val KEY_GEAR_PREFIX = "gear_"
         private const val KEY_PB_PREFIX = "pb_"
     }

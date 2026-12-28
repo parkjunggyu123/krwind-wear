@@ -57,5 +57,55 @@ object Gear {
         }
     }
 
+    /** 가장 중요한 두 가지만: "6.2m² · 118L" */
+    fun mainText(gear: Map<String, String>): String =
+        listOf("sail", "wing", "board").mapNotNull { k -> gear[k]?.takeIf { it.isNotEmpty() }?.let { FIELDS.getValue(k).show(it) } }.joinToString(" · ")
+
     val KEYS: List<String> = FIELDS.keys.toList()
+}
+
+/**
+ * 내 장비 — 브랜드마다 크기가 달라서 숫자로 직접 넣는다.
+ * 저장하는 글자 모양은 [Gear] 의 값과 같다 ("6.2", "118L/72cm", "870", "85cm") → 웹에서 그대로 읽힌다.
+ */
+object OwnGear {
+    private class Rule(val min: Double, val max: Double, val example: String, val suffix: String = "", val decimal: Boolean = false)
+
+    private val RULES = mapOf(
+        "sail" to Rule(1.0, 15.0, "5.4", decimal = true),
+        "wing" to Rule(1.0, 12.0, "4.2", decimal = true),
+        "board" to Rule(15.0, 400.0, "118", "L"),
+        "front" to Rule(200.0, 3500.0, "870"),
+        "back" to Rule(50.0, 900.0, "195"),
+        "mast" to Rule(20.0, 150.0, "82", "cm", decimal = true),
+        "fin" to Rule(5.0, 80.0, "37", "cm", decimal = true)
+    )
+
+    fun example(field: String): String = RULES[field]?.example ?: "1"
+
+    fun hasDecimal(field: String): Boolean = RULES[field]?.decimal == true
+
+    /** 누른 숫자 → 저장할 값. 말이 안 되는 크기면 null. [width] 는 배의 폭(cm), 비워도 된다. */
+    fun value(field: String, number: String, width: String): String? {
+        val r = RULES[field] ?: return null
+        val n = number.toDoubleOrNull() ?: return null
+        if (n < r.min || n > r.max) return null
+        // 세일 · 윙은 "6" 도 "6.0" 으로 적는다 (넣은 소수 자리는 그대로)
+        val main = if (field == "sail" || field == "wing") (if (number.substringAfter('.', "").length > 1) plain(n) else String.format(java.util.Locale.US, "%.1f", n)) else plain(n)
+        if (field != "board" || width.isEmpty()) return main + r.suffix
+        val w = width.toDoubleOrNull() ?: return null
+        if (w < 30.0 || w > 130.0) return null
+        return main + r.suffix + "/" + plain(w) + "cm"
+    }
+
+    private fun plain(v: Double): String = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
+
+    /** 작은 것부터. 같은 것은 한 번만. */
+    fun add(list: List<String>, v: String): List<String> =
+        (list + v).distinct().sortedWith(compareBy({ num(it.substringBefore('/')) }, { num(it.substringAfter('/', "")) }))
+
+    private fun num(s: String): Double = s.filter { it.isDigit() || it == '.' }.toDoubleOrNull() ?: 0.0
+
+    /** 지금 쓸 장비: 등록한 것 중 마지막에 고른 것(없으면 첫 번째). 등록하지 않은 항목은 적지 않는다. */
+    fun current(own: List<String>, saved: String?): String = if (saved != null && saved in own) saved else own.firstOrNull() ?: ""
 }
