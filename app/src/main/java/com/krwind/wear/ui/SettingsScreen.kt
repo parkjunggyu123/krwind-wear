@@ -298,8 +298,9 @@ private fun SlotEditor(face: String, unit: String, slots: List<String>, onSlot: 
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = if (face == "bigspeed") 22.dp else 4.dp)
-                .size(86.dp, 26.dp)
+                // 시각 글자를 가리는 자리 (화면마다 높이가 다르다)
+                .padding(top = when (face) { "bigspeed" -> 23.dp; "pro" -> 12.dp; else -> 4.dp })
+                .size(if (face == "pro") 108.dp else 86.dp, 26.dp)
                 .clip(CircleShape)
                 .background(KW.Teal)
                 .clickable(onClick = onBack)

@@ -27,7 +27,7 @@ def nodes():
         time.sleep(1)
     return []
 def texts(): return [q[0] for q in nodes()]
-def find(t, scroll=16, act=True, ms=0):
+def find(t, scroll=12, act=True, ms=0):
     for i in range(scroll + 1):
         for q in nodes():
             cy = (q[2] + q[4]) / 2 / K
@@ -121,11 +121,11 @@ def set_face(name):
     ok('화면 스타일 ' + name, name in texts())
 def faces():
     for nm in ('초대형', '프로'):
-        set_face(nm); shot('설정-' + nm); find('수치 바꾸기', scroll=0); shot('고치기-' + nm); find('완료', scroll=0); ok(nm + ' 완료 누르면 설정', '수치 바꾸기' in texts())
+        set_face(nm); shot('설정-' + nm); find('수치 바꾸기', scroll=0); shot('고치기-' + nm); tap(100, 35 if nm == '초대형' else 26); ok(nm + ' 완료 누르면 설정', '수치 바꾸기' in texts())
         back_home(); begin('윈드포일', nm); time.sleep(6); shot(nm + '-기록'); unlock(); finish(nm); right()
 def slots():
     set_face('클래식'); find('수치 바꾸기', scroll=0); shot('고치기-클래식'); tap(66, 166); t = texts(); shot('수치목록'); ok('숫자를 누르면 수치 목록', any('보일 수치' in x for x in t), t)
-    ok('2초 최고 고르기', find('2초 최고', scroll=8)); shot('수치고른뒤'); ok('고른 뒤 고치기 화면으로', '완료' in texts()); find('완료', scroll=0)
+    ok('2초 최고 고르기', find('2초 최고', scroll=8)); shot('수치고른뒤'); ok('고른 뒤 고치기 화면으로', '완료' in texts()); tap(100, 26)
     up(); shot('설정-아래'); t = texts(); ok('진동 끄기', find('최고 속도 진동')); shot('설정-진동'); find('최고 속도 진동')
     ok('더 보기', find('더 보기')); shot('더보기'); t = texts(); ok('화면 개수', find('화면 개수')); t = texts(); ok('전부로 바뀜', '전부' in t, t)
     find('진동 느낌'); shot('더보기-2'); up(); up(); shot('더보기-3'); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); t = texts(); ok('뒤로 누르면 설정', not any('화면 개수' == x for x in t), t); shot('더보기-뒤로')
