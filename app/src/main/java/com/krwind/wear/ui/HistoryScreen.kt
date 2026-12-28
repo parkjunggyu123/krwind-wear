@@ -117,7 +117,7 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onInner: (Boolean) -> Unit, 
             if (loaded && sessions.isEmpty()) {
                 item {
                     HText(
-                        "저장된 기록이 아직 없습니다.\n종목 선택 → GO → 종료 하면 여기에 쌓입니다.",
+                        "아직 기록이 없어요.\n한 번 타고 오면\n여기에 쌓여요!",
                         color = KW.TextDim,
                         size = 14.sp,
                         weight = FontWeight.Bold,
