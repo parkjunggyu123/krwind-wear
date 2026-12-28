@@ -30,8 +30,8 @@ android {
         applicationId = "com.krwind.wear"
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.9.1"
+        versionCode = 19
+        versionName = "1.9.2"
 
         vectorDrawables {
             useSupportLibrary = true

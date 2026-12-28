@@ -46,7 +46,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 // 서비스 명령(Intent action) · extras · 알림 상수 — 파일 최상위에 두어 어느 화면에서도 import 로 바로 쓴다.
 const val ACTION_START = "com.krwind.wear.action.START"
@@ -439,11 +438,8 @@ class RecordingForegroundService : Service(), SensorEventListener {
 
     private fun onBuzz(b: BuzzEvent) {
         val seq = SystemClock.elapsedRealtime()
-        val text = if (b.isPb) {
-            String.format(Locale.US, "PB 갱신! %.1f kts", b.kts)
-        } else {
-            String.format(Locale.US, "새 최고! %.1f kts", b.kts)
-        }
+        val text = (if (b.isPb) "PB 갱신! " else "새 최고! ") +
+            Format.speedText(b.kts, prefs.unit) + " " + Format.unitLabel(prefs.unit)
         RecordingStateHolder.update {
             it.copy(
                 lastBuzzKts = b.kts,
