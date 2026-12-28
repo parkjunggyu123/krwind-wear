@@ -12,6 +12,13 @@ class AppPrefs(context: Context) {
     private val sp: SharedPreferences =
         context.applicationContext.getSharedPreferences("krwind_settings", Context.MODE_PRIVATE)
 
+    /** 처음 설정을 마쳤는지. 한 번이라도 앱을 쓴 사람(저장된 설정이 있음)은 마친 것으로 본다. */
+    var setupDone: Boolean
+        get() = sp.getBoolean("setup_done", false) || sp.all.isNotEmpty()
+        set(value) {
+            sp.edit().putBoolean("setup_done", value).apply()
+        }
+
     /** 기록 화면 스타일: classic / bigspeed / pro */
     var faceStyle: String
         get() = sp.getString(KEY_FACE, "classic") ?: "classic"

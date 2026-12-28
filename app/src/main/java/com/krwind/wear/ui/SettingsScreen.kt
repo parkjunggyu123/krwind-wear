@@ -47,7 +47,7 @@ import com.krwind.wear.service.LiveState
 import com.krwind.wear.util.Buzz
 import com.krwind.wear.util.Format
 
-private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형", "pro" to "프로")
+internal val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형", "pro" to "프로")
 private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
 
 /** 진동 느낌 한 가지 = 세기 · 길이 · 횟수 묶음. 저장은 예전처럼 세 값으로 한다. */
@@ -67,7 +67,7 @@ private fun feelOf(p: AppPrefs): Int = when {
 }
 
 /** 미리보기에 넣는 예시 값 */
-private val SAMPLE = LiveState(
+internal val SAMPLE = LiveState(
     recording = true, sportKey = "Windfoil", speedKts = 18.24f, maxKts = 22.31f, avgKts = 14.6f, distM = 8420.0,
     elapsedSec = 1935L, headingDeg = 45f, foilPct = 62, hrBpm = 128, best2s = 22.1f, best10s = 21.4f, best500m = 19.8f
 )
@@ -311,7 +311,7 @@ private fun SlotEditor(face: String, unit: String, slots: List<String>, onSlot: 
 }
 
 @Composable
-private fun Arrow(text: String, onClick: () -> Unit) {
+internal fun Arrow(text: String, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

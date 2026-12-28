@@ -69,6 +69,22 @@ for _ in range(60):
     if sh('shell', 'getprop', 'sys.boot_completed').strip() == '1' and 'Starting' not in ' '.join(texts()): break
     time.sleep(3)
 time.sleep(20)
+def setup():
+    sh('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_FINE_LOCATION'); sh('shell', 'pm', 'revoke', PKG, 'android.permission.ACCESS_COARSE_LOCATION')
+    start(); t = texts(); shot('처음-인사'); ok('처음 켜면 처음 설정', '시작하기' in t, t)
+    find('건너뛰기', scroll=0); t = texts(); ok('건너뛰면 위치', '허용하기' in t, t); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); ok('뒤로 가면 인사', '시작하기' in texts())
+    find('시작하기', scroll=0); t = texts(); shot('처음-종목'); ok('아무것도 안 고르면 못 넘어감', '골라 주세요' in t, t); find('골라 주세요', scroll=0); ok('그대로 종목', '골라 주세요' in texts())
+    ok('윈드포일 고르기', find('윈드포일', scroll=3)); shot('처음-고름'); ok('서핑 고르기', find('서핑', scroll=0) or find('윈드서핑', scroll=4)); t = texts(); ok('2개 고름', '다음 (2)' in t, t)
+    tap(100, 170); t = texts(); shot('처음-화면'); ok('추천 화면이 먼저', '프로 데이터' in t and any('추천' in x for x in t), t)
+    tap(181, 96); t = texts(); shot('처음-화면2'); ok('화살표로 바뀜', '프로 데이터' not in t, t); tap(19, 96); ok('되돌아옴', '프로 데이터' in texts())
+    find('이걸로 할게요', scroll=0); shot('처음-설정'); find('속도 단위', scroll=0); ok('노트로', '노트' in texts()); find('속도 단위', scroll=0); find('화면 켜짐', scroll=0); ok('항상', '항상' in texts()); find('화면 켜짐', scroll=0)
+    find('다음', scroll=0); t = texts(); shot('처음-위치'); ok('위치 화면', '허용하기' in t, t); find('허용하기', scroll=0); time.sleep(3); t = texts(); shot('처음-허용창'); say('허용 창', t)
+    find('While using', scroll=4) or find('앱 사용 중', scroll=2); time.sleep(2); t = texts(); shot('처음-끝'); ok('준비 끝', '준비 끝!' in t, t); ok('위치 허용됨', any('바꿀 수' in x for x in t), t)
+    find('기록하러 가기', scroll=0); t = texts(); shot('처음-장비'); ok('고른 종목 장비로', any('윈드포일 장비' in x for x in t), t)
+    sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); ok('다시 켜면 안 나옴', '시작하기' not in t and '종목 선택' in t, t)
+    # 이미 쓰던 사람: 설정은 있는데 처음 설정을 한 적은 없음
+    sh('shell', 'am', 'force-stop', PKG); sh('shell', f"run-as {PKG} sed -i /setup_done/d shared_prefs/krwind_settings.xml"); say('남은 설정', len(re.findall('name=', sh('shell', f'run-as {PKG} cat shared_prefs/krwind_settings.xml'))))
+    start(); t = texts(); ok('쓰던 사람에게는 안 나옴', '시작하기' not in t and '종목 선택' in t, t)
 def home():
     start(); t = texts(); shot('종목선택'); ok('첫 화면', any('종목 선택' in x for x in t), t[:8])
     left(); t = texts(); shot('활동기록'); ok('밀어서 활동 기록', any('활동 기록' in x for x in t), t[:4])
@@ -141,7 +157,7 @@ def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (home, slots, faces, surf): say('==', f.__name__); step(f)
+for f in (setup, home, slots): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:
