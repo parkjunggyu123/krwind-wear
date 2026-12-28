@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **v1.9.1 (versionCode 18)** — 멈췄다 출발할 때 3~5초 동안 속도가 0 근처로 보이던 문제 수정(거리 오차 -0.7% → -0.2%).
+>
 > **v1.9.0 (versionCode 17)** — **설정 화면 정리**: 내 기록 화면을 그림으로 보며 화살표로 바꾸고, 바꿀 숫자를 직접 눌러 고름. 자주 안 쓰는 설정은 "더 보기"로. 구간 최고가 순간 최고보다 크게 나오던 것 수정.
 >
 > **v1.8.0 (versionCode 16)** — **워치 GPS 를 직접** 사용(폰의 늦은 위치는 워치 GPS 가 안 잡힐 때만), 위치가 늦게 따라온 자리 · 겹친 점이 속도를 부풀리지 않게 필터 강화, 출발할 때 속도가 더 빨리 따라옴, **Wear OS 5 에서 켜지자마자 꺼지던 문제 수정**. GPX 에 칩 속도(`krw:gpsKts`) 추가.
@@ -240,7 +242,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **17** · versionName **1.9.0** |
+| 앱 버전 | versionCode **18** · versionName **1.9.1** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

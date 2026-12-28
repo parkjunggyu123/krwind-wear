@@ -346,9 +346,16 @@ class GpsFilter(private val cfg: FilterConfig = FilterConfig()) {
                 val ramp = lastRaw + cfg.maxAccelKtsPerSec * dtS
                 var limit = if (moved != null) moved * 1.4f + 3f else ramp
                 // 막 출발했을 때는 6초 평균이 아직 느리다 → 이번 구간에서도 그만큼 움직였으면 가속으로 본다
-                if (vImpl >= doppler * 0.7f) limit = max(limit, ramp)
+                val moving = vImpl >= doppler * 0.5f
+                if (moving) limit = max(limit, ramp)
                 if (lateFix) limit = max(limit, doppler)
-                if (doppler <= limit) doppler else min(moved ?: lastRaw, limit)
+                when {
+                    doppler <= limit -> doppler
+                    // 실제로도 움직이고 있으면 한도까지는 바로 따라간다. 여기서 6초 평균(거의 0)을 쓰면
+                    // 멈췄다 출발할 때 3~5초 동안 0 으로 보인다 (2026-12-28 차량 기록에서 15번)
+                    moving -> limit
+                    else -> min(moved ?: lastRaw, limit)
+                }
             }
             else -> net ?: lastRaw
         }

@@ -239,7 +239,7 @@ private fun MoreSettings(prefs: AppPrefs, rev: Int, bump: () -> Unit, onBack: ()
         }
         item {
             val on = remember(rev) { prefs.autoTrimNote }
-            SettingRow("차 이동 알림", if (on) "켜짐" else "꺼짐", on = on, note = "차로 간 구간이 섞이면 알려 줘요") {
+            SettingRow("차 이동 알림", if (on) "켜짐" else "꺼짐", on = on, note = "차로 간 구간을 알려 줘요") {
                 prefs.autoTrimNote = !on
                 bump()
             }

@@ -131,4 +131,29 @@ class GpsFilterTest {
         val top = p.maxOf { it.rawKts }
         assertTrue(best.result().best2sKts!! <= top && best.result().best100mKts!! <= top)
     }
+
+    /** 2026-12-28 저녁 기록 — 멈췄다 출발할 때 칩은 10kt 인데 화면은 3~5초 동안 0~1kt 였다 */
+    @Test
+    fun 멈췄다_출발하면_바로_따라간다() {
+        val tr = Track()
+        repeat(20) { tr.go(1.0, 0.0, 0f, sAcc = 0.3f) }
+        // (위치로 구한 속도, 칩 속도) — 위치가 칩보다 조금 늦게 움직이기 시작한다
+        for ((pos, chip) in listOf(2.8 to 4.6f, 6.8 to 8.3f, 9.7 to 9.9f, 10.7 to 10.9f, 9.9 to 9.5f, 8.5 to 8.2f)) {
+            tr.go(1.0, pos / KTS_FROM_MS, chip, sAcc = 0.3f)
+        }
+        val p = tr.end()
+        val start = p.drop(20)
+        assertTrue("2초째 " + start[1].speedKts, start[1].speedKts > 4.5f)
+        assertTrue("3초째 " + start[2].speedKts, start[2].speedKts > 7.5f)
+        assertTrue("거리 " + start.sumOf { it.distM } + " / " + tr.m, start.sumOf { it.distM } > tr.m * 0.95)
+    }
+
+    /** 서 있는데 칩만 빠르다고 하는 경우에는 여전히 믿지 않는다 */
+    @Test
+    fun 서_있는데_칩만_빠르면_믿지_않는다() {
+        val tr = Track()
+        repeat(20) { tr.go(1.0, 0.0, 0f) }
+        repeat(6) { i -> tr.go(1.0, if (i % 2 == 0) 0.8 else -0.8, 15f) }
+        assertTrue(tr.end().maxOf { it.speedKts } < 3.5f)
+    }
 }
