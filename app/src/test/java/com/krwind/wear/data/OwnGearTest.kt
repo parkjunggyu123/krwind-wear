@@ -40,4 +40,16 @@ class OwnGearTest {
         assertEquals("5.4", OwnGear.current(own, "6.0"))
         assertEquals("", OwnGear.current(emptyList(), "6.0"))
     }
+
+    @Test
+    fun 종목마다_다른_장비가_나온다() {
+        fun keys(s: String) = Gear.fieldsFor(s).map { it.key }
+        assertEquals(listOf("sail", "board", "front", "back", "angle"), keys("Windfoil"))
+        assertEquals(listOf("sail", "board", "fin"), keys("Windsurf"))
+        assertEquals(listOf("board"), keys("Surf"))
+        assertEquals("보드", Gear.fieldsFor("Surf")[0].label)
+        assertEquals("", Gear.fieldsFor("Surf")[0].default)
+        assertEquals("115L/72cm", Gear.fieldsFor("SUP")[0].default)
+        assertEquals("9.0", OwnGear.value("kite", "9", ""))
+    }
 }

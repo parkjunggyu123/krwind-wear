@@ -34,22 +34,26 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
 import com.krwind.wear.data.GearField
 import com.krwind.wear.data.OwnGear
+import com.krwind.wear.data.Sport
 
 /** 내 장비 등록 — 항목마다 크기를 숫자로 직접 넣는다. 넣거나 뺄 때마다 바로 저장한다. */
 @Composable
-fun OwnGearScreen(fields: List<GearField>, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> Unit) {
+fun OwnGearScreen(sport: Sport, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> Unit) {
+    // 각도는 가진 물건이 아니라서 뺀다
+    val fields = remember(sport.key) { Gear.fieldsFor(sport.key).filter { it.key != "angle" } }
     var at by remember { mutableStateOf(0) }
     var typing by remember { mutableStateOf(false) }
     var rev by remember { mutableStateOf(0) }
     val f = fields[at.coerceIn(0, fields.size - 1)]
-    val own = remember(rev, f.key) { prefs.ownGear(f.key) }
+    val own = remember(rev, f.key) { prefs.ownGear(sport.key, f.key) }
 
     if (typing) {
         key(f.key) {
-            SizePad(f, onBack = { typing = false }) { v ->
-                prefs.setOwnGear(f.key, OwnGear.add(own, v))
+            SizePad(f, sport, onBack = { typing = false }) { v ->
+                prefs.setOwnGear(sport.key, f.key, OwnGear.add(own, v))
                 rev++
                 typing = false
             }
@@ -62,7 +66,9 @@ fun OwnGearScreen(fields: List<GearField>, prefs: AppPrefs, onBack: () -> Unit, 
         key(f.key) {
             ScalingLazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                state = rememberScalingLazyListState(),
+                // 맨 위에서 시작해야 배의 폭까지 버튼에 가리지 않는다
+                state = rememberScalingLazyListState(initialCenterItemIndex = 0),
+                autoCentering = null,
                 contentPadding = PaddingValues(top = 14.dp, bottom = 58.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -83,12 +89,19 @@ fun OwnGearScreen(fields: List<GearField>, prefs: AppPrefs, onBack: () -> Unit, 
                             .clickable { typing = true }
                     ) { WText("+ 직접 입력", size = 15.sp, weight = FontWeight.Black) }
                 }
+                val other = if (own.isEmpty()) prefs.gearElsewhere(sport.key, f.key) else null
+                if (other != null) item {
+                    SmallPill(other.koreanName + " 것 가져오기", textSize = 13.sp) {
+                        prefs.setOwnGear(sport.key, f.key, prefs.ownGear(other.key, f.key))
+                        rev++
+                    }
+                }
                 val rows = own.chunked(3)
                 items(rows.size) { r ->
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         rows[r].forEach { v ->
                             GearChip(f, v, false) {
-                                prefs.setOwnGear(f.key, own - v)
+                                prefs.setOwnGear(sport.key, f.key, own - v)
                                 rev++
                             }
                         }
@@ -146,13 +159,13 @@ fun androidx.compose.foundation.layout.BoxScope.BottomButton(text: String, width
 
 /** 숫자판. 배는 리터 → 폭 두 번 넣는다 (폭은 몰라도 된다). */
 @Composable
-private fun SizePad(f: GearField, onBack: () -> Unit, onAdd: (String) -> Unit) {
+private fun SizePad(f: GearField, sport: Sport, onBack: () -> Unit, onAdd: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     var liter by remember { mutableStateOf("") }   // 배의 리터를 넣은 뒤 폭을 넣는 중이면 값이 있다
     var bad by remember { mutableStateOf(false) }
     val board = f.key == "board"
     val wide = board && liter.isNotEmpty()
-    val example = if (wide) "72" else OwnGear.example(f.key)
+    val example = if (wide) OwnGear.widthExample(sport.key) else OwnGear.example(f.key, sport.key)
     val dot = wide || OwnGear.hasDecimal(f.key)
 
     BackHandler {
@@ -193,7 +206,7 @@ private fun SizePad(f: GearField, onBack: () -> Unit, onAdd: (String) -> Unit) {
         WText(
             when {
                 bad -> example + "처럼 넣어 주세요"
-                wide -> liter + "L 배의 폭"
+                wide -> liter + "L " + f.label + " 폭"
                 else -> f.label + " 크기"
             },
             color = if (bad) KW.Amber else KW.Teal, size = 12.sp, weight = FontWeight.ExtraBold

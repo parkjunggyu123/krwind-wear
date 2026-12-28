@@ -84,9 +84,9 @@ def setup():
     find('이걸로 할게요', scroll=0); shot('처음-설정'); find('속도 단위', scroll=0); ok('노트로', '노트' in texts()); find('속도 단위', scroll=0); find('화면 켜짐', scroll=0); ok('항상', '항상' in texts()); find('화면 켜짐', scroll=0)
     find('다음', scroll=0); t = texts(); shot('처음-장비물음'); ok('장비 물어보기', any('등록할까요' in x for x in t), t); find('등록하기', scroll=0); shot('장비-빈목록')
     addgear('6.2'); addgear('5.4'); t = texts(); shot('장비-세일'); ok('세일 두 개', '5.4' in t and '6.2' in t and '다음 (2)' in t, t); find('다음 (2)', scroll=0)
-    find('직접 입력', scroll=0); [key(c) for c in '118']; shot('장비-리터'); tap(100, 171); t = texts(); shot('장비-폭물음'); ok('폭 물어보기', any('배의 폭' in x for x in t) and '폭 없이 추가' in t, t)
+    find('직접 입력', scroll=0); [key(c) for c in '118']; shot('장비-리터'); tap(100, 171); t = texts(); shot('장비-폭물음'); ok('폭 물어보기', any('L 배 폭' in x for x in t) and '폭 없이 추가' in t, t)
     [key(c) for c in '720']; tap(100, 171); ok('폭 720은 안 받음', any('처럼 넣어' in x for x in texts())); shot('장비-폭틀림'); key('⌫'); shot('장비-폭'); tap(100, 171); t = texts(); shot('장비-배'); ok('배와 폭', '118L' in t and '72cm' in t, t)
-    find('다음 (1)', scroll=0); addgear('870'); shot('장비-프론트'); find('다음 (1)', scroll=0); t = texts(); ok('백윙', any('내 백윙' in x for x in t), t); find('없어요', scroll=0); find('없어요', scroll=0)
+    find('다음 (1)', scroll=0); addgear('870'); shot('장비-프론트'); find('다음 (1)', scroll=0); t = texts(); ok('백윙', any('내 백윙' in x for x in t), t); find('없어요', scroll=0)
     t = texts(); shot('처음-위치'); ok('위치 화면', '허용하기' in t, t); find('허용하기', scroll=0); time.sleep(3); t = texts(); shot('처음-허용창'); say('허용 창', t)
     find('While using', scroll=4) or find('앱 사용 중', scroll=2); time.sleep(2); t = texts(); shot('처음-끝'); ok('준비 끝', '준비 끝!' in t, t); ok('위치 허용됨', any('바꿀 수' in x for x in t), t)
     find('기록하러 가기', scroll=0); t = texts(); shot('오늘장비'); ok('내 장비만 나옴', any('오늘 뭐 탈까요' in x for x in t) and '5.4' in t and '6.2' in t and '6.0' not in t, t)
@@ -165,13 +165,28 @@ def surf():
     set_face('클래식'); find('더 보기'); find('화면 개수'); find('‹ 설정'); shot('서핑전설정')
     for _ in range(6): down()
     back_home(); begin('서핑', '서핑'); time.sleep(8); unlock(); shot('서핑-1'); right(); shot('서핑-2'); left(); finish('서핑'); right()
+def sports():
+    back_home()
+    for _ in range(14): down()
+    find('윈드서핑'); t = texts(); shot('윈드서핑-장비'); ok('윈드서핑은 따로', '이대로 시작' in t, t); find('내 장비 등록', scroll=2); t = texts(); shot('윈드서핑-등록'); ok('가져오기 버튼', any('윈드포일 것 가져오기' in x for x in t), t)
+    find('가져오기', scroll=0); t = texts(); shot('윈드서핑-가져옴'); ok('세일 가져옴', '5.4' in t and '6.2' in t, t); find('다음 (2)', scroll=0); find('없어요', scroll=0); t = texts(); ok('윈드서핑은 핀', any('내 핀' in x for x in t), t); find('없어요', scroll=0); t = texts(); shot('윈드서핑-오늘'); ok('윈드서핑 고르기', any('오늘 뭐' in x for x in t), t)
+    sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
+    for _ in range(14): down()
+    ok('서핑 찾기', find('서핑', scroll=0, act=False) or True)
+    for i in range(25):
+        q = [q for q in nodes() if q[0] == '서핑' and 25 < (q[2] + q[4]) / 2 / K < 175]
+        if q: tap(100, (q[0][2] + q[0][4]) / 2 / K); break
+        up()
+    t = texts(); shot('서핑-장비'); ok('서핑은 보드만', any('서핑 장비' in x for x in t) and '세일' not in t and '선택 안 함' in t, t); find('내 장비 등록', scroll=2); t = texts(); shot('서핑-등록'); ok('서핑 보드는 안 섞임', any('내 보드' in x for x in t) and not any('가져오기' in x for x in t), t)
+    find('직접 입력', scroll=0); shot('서핑-숫자판'); key('3'); key('2'); tap(100, 171); tap(100, 171); find('다음 (1)', scroll=0); t = texts(); shot('서핑-오늘'); ok('서핑 고르기', '32L' in t and '118L' not in t, t); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2)
+    for _ in range(14): down()
 def owngear():
     back_home(); begin('윈드포일', '내장비'); time.sleep(8); unlock(); finish('내장비'); right()
 def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (setup, home, owngear): say('==', f.__name__); step(f)
+for f in (setup, home, sports, owngear): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:

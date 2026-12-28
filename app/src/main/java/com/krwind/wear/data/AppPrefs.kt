@@ -154,19 +154,24 @@ class AppPrefs(context: Context) {
         fun saved(f: GearField) = sp.getString(KEY_GEAR_PREFIX + sportKey + "_" + f.key, null)
         if (!hasOwnGear(sportKey)) return fields.associate { f -> f.key to (saved(f) ?: f.default) }
         // 내 장비를 등록했으면 그 안에서만 고른다
-        val out = fields.associate { f -> f.key to OwnGear.current(ownGear(f.key), saved(f)) }
+        val out = fields.associate { f -> f.key to OwnGear.current(ownGear(sportKey, f.key), saved(f)) }
         val angle = fields.firstOrNull { it.key == "angle" } ?: return out
         return out + ("angle" to if (out["back"].isNullOrEmpty()) "" else saved(angle) ?: angle.default)
     }
 
-    /** 내가 가진 장비 (종목이 달라도 같이 쓴다). 값 형식은 [Gear] 와 같다. */
-    fun ownGear(field: String): List<String> = sp.getString(KEY_OWN_GEAR + field, null).orEmpty().split('|').filter { it.isNotEmpty() }
+    /** 이 종목에 등록한 내 장비. 값 형식은 [Gear] 와 같다. */
+    fun ownGear(sportKey: String, field: String): List<String> = sp.getString(KEY_OWN_GEAR + sportKey + "_" + field, null).orEmpty().split('|').filter { it.isNotEmpty() }
 
-    fun setOwnGear(field: String, list: List<String>) {
-        sp.edit().putString(KEY_OWN_GEAR + field, list.joinToString("|")).apply()
+    fun setOwnGear(sportKey: String, field: String, list: List<String>) {
+        sp.edit().putString(KEY_OWN_GEAR + sportKey + "_" + field, list.joinToString("|")).apply()
     }
 
-    fun hasOwnGear(sportKey: String): Boolean = Gear.fieldsFor(sportKey).any { ownGear(it.key).isNotEmpty() }
+    fun hasOwnGear(sportKey: String): Boolean = Gear.fieldsFor(sportKey).any { ownGear(sportKey, it.key).isNotEmpty() }
+
+    /** 다른 종목에 이미 등록한 같은 장비가 있으면 그 종목 (한 번 더 넣지 않고 가져올 수 있게) */
+    fun gearElsewhere(sportKey: String, field: String): Sport? =
+        if (!Gear.shares(sportKey, field)) null
+        else Sports.ALL.firstOrNull { it.key != sportKey && Gear.shares(it.key, field) && ownGear(it.key, field).isNotEmpty() }
 
     fun setGear(sportKey: String, field: String, value: String): Map<String, String> {
         sp.edit().putString(KEY_GEAR_PREFIX + sportKey + "_" + field, value).apply()

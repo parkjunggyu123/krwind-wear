@@ -105,8 +105,8 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
 
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { finish() }
 
-    // 고른 종목에 쓰는 장비만 (각도는 가진 물건이 아니라서 뺀다)
-    val gearFields = picked.flatMap { Gear.fieldsFor(it) }.distinctBy { it.key }.filter { it.key != "angle" }
+    // 장비는 종목마다 달라서 맨 먼저 고른 종목 것만 묻는다. 다른 종목은 그 종목을 처음 탈 때 등록한다.
+    val hasGear = Gear.fieldsFor(main.key).isNotEmpty()
     fun toLocation() {
         if (located()) finish() else step = LOCATION
     }
@@ -114,7 +114,7 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
     BackHandler(enabled = step != HELLO) {
         step = when {
             skipped -> HELLO
-            step == LOCATION -> if (gearFields.isEmpty()) BASIC else GEAR_ASK
+            step == LOCATION -> if (hasGear) GEAR_ASK else BASIC
             else -> step - 1
         }
     }
@@ -175,11 +175,11 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
                 Choice("속도 단위", if (unit == "kmh") "km/h" else "노트") { unit = if (unit == "kmh") "kts" else "kmh" }
                 Choice("최고 속도 진동", if (buzz) "켜짐" else "꺼짐", buzz) { buzz = !buzz }
                 Choice("화면 켜짐", if (always) "항상" else "손목 들 때") { always = !always }
-                BigButton("다음", 84.dp, 32.dp) { if (gearFields.isEmpty()) toLocation() else step = GEAR_ASK }
+                BigButton("다음", 84.dp, 32.dp) { if (hasGear) step = GEAR_ASK else toLocation() }
             }
 
             GEAR_ASK -> Page(top = 17.dp) {
-                WText("내 장비를\n등록할까요?", size = 16.5.sp, weight = FontWeight.Black, maxLines = 2)
+                WText(main.koreanName + " 장비를\n등록할까요?", size = 16.5.sp, weight = FontWeight.Black, maxLines = 2)
                 Spacer(Modifier.height(4.dp))
                 WText("한 번만 등록하면\n내 장비만 골라 기록하고\n나중에 비교하기 좋아요", color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold, maxLines = 3)
                 Spacer(Modifier.height(6.dp))
@@ -190,7 +190,7 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
                 ) { WText("건너뛰기", color = KW.TextMid, size = 12.5.sp, weight = FontWeight.Bold) }
             }
 
-            GEAR -> if (gearFields.isNotEmpty()) OwnGearScreen(gearFields, prefs, onBack = { step = GEAR_ASK }, onDone = { toLocation() })
+            GEAR -> OwnGearScreen(main, prefs, onBack = { step = GEAR_ASK }, onDone = { toLocation() })
 
             LOCATION -> Page(top = 22.dp) {
                 Pin()

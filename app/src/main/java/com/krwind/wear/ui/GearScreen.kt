@@ -54,7 +54,7 @@ fun GearScreen(sport: Sport, prefs: AppPrefs, onBack: () -> Unit, onDone: () -> 
             gear = prefs.gearFor(sport.key)
             adding = false
         }
-        OwnGearScreen(fields.filter { it.key != "angle" }, prefs, onBack = ::close, onDone = ::close)
+        OwnGearScreen(sport, prefs, onBack = ::close, onDone = ::close)
         return
     }
 
@@ -139,12 +139,13 @@ private fun TodayGear(
     onBack: () -> Unit,
     onDone: () -> Unit
 ) {
-    val mine = remember(sport.key) { fields.map { it to prefs.ownGear(it.key) }.filter { it.second.isNotEmpty() } }
+    val mine = remember(sport.key) { fields.map { it to prefs.ownGear(sport.key, it.key) }.filter { it.second.isNotEmpty() } }
     val angle = fields.firstOrNull { it.key == "angle" && !gear["back"].isNullOrEmpty() }
     Box(modifier = Modifier.fillMaxSize()) {
         ScalingLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            state = rememberScalingLazyListState(),
+            state = rememberScalingLazyListState(initialCenterItemIndex = 0),
+            autoCentering = null,
             contentPadding = PaddingValues(top = 13.dp, bottom = 66.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -152,7 +153,7 @@ private fun TodayGear(
             items(mine.size) { i ->
                 val (f, list) = mine[i]
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    WText(if (f.key == "sail" || f.key == "wing") f.label + " m²" else f.label, color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold)
+                    WText(if (f.key == "sail" || f.key == "wing" || f.key == "kite") f.label + " m²" else f.label, color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold)
                     list.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { v -> GearChip(f, v, v == gear[f.key]) { onPick(f.key, v) } }

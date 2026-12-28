@@ -9,7 +9,7 @@ data class GearField(val key: String, val label: String, val unit: String, val v
     fun show(v: String): String = when {
         v.isEmpty() -> "선택 안 함"
         key == "board" -> v.substringBefore('/')
-        key == "sail" || key == "wing" -> v + "m²"
+        key == "sail" || key == "wing" || key == "kite" -> v + "m²"
         else -> v
     }
 
@@ -25,8 +25,14 @@ object Gear {
         GearField("angle", "백윙 각도", "°", listOf("-1.5°", "-1.0°", "-0.5°", "0°", "+0.5°", "+1.0°"), "0°"),
         GearField("wing", "윙", "m²", listOf("2.5", "3.0", "3.5", "4.0", "4.5", "5.0", "5.5", "6.0", "7.0"), "4.0"),
         GearField("mast", "마스트", "cm", listOf("60cm", "70cm", "75cm", "80cm", "85cm", "90cm", "95cm", "100cm"), "80cm"),
-        GearField("fin", "핀", "cm", listOf("28cm", "32cm", "34cm", "36cm", "38cm", "40cm", "42cm", "44cm", "46cm", "48cm"), "36cm")
+        GearField("fin", "핀", "cm", listOf("28cm", "32cm", "34cm", "36cm", "38cm", "40cm", "42cm", "44cm", "46cm", "48cm"), "36cm"),
+        GearField("kite", "카이트", "m²", listOf("5.0", "6.0", "7.0", "8.0", "9.0", "10.0", "11.0", "12.0", "13.0", "14.0", "15.0", "17.0"), "9.0")
     ).associateBy { it.key }
+
+    private val NEW_SPORTS = setOf("Surf", "Kite", "Kitefoil", "Parawing", "DownwindFoil", "PumpFoil", "Efoil")
+
+    /** 다른 종목과 같이 쓸 수 있는 장비인지 (서핑보드 · SUP 보드는 따로) */
+    fun shares(sportKey: String, field: String): Boolean = !(field == "board" && (sportKey == "Surf" || sportKey == "SUP" || sportKey == "Sailing"))
 
     /** 종목별로 고르는 장비 (웹의 GEAR_SPORT_FIELDS · gearEditFields 와 같다). 없는 종목은 바로 GPS 화면으로 간다. */
     fun fieldsFor(sportKey: String): List<GearField> {
@@ -36,10 +42,22 @@ object Gear {
             "Wingfoil" -> listOf("wing", "board", "front", "mast", "back", "angle")
             "ProneFoil", "SUPFoil" -> listOf("board", "front", "back", "mast")
             "Sailing" -> listOf("sail", "board")
-            "SUP" -> listOf("board")
+            "SUP", "Surf" -> listOf("board")
+            "Kite" -> listOf("kite")
+            "Kitefoil" -> listOf("kite", "board", "front", "back", "mast")
+            "Parawing" -> listOf("wing", "board", "front", "back", "mast")
+            "DownwindFoil", "PumpFoil", "Efoil" -> listOf("board", "front", "back", "mast")
             else -> emptyList()
         }
-        return keys.mapNotNull { FIELDS[it] }
+        return keys.mapNotNull { FIELDS[it] }.map { f ->
+            val label = when {
+                f.key == "board" && (sportKey == "SUP" || sportKey == "Surf") -> "보드"
+                f.key == "wing" && sportKey == "Parawing" -> "파라윙"
+                else -> f.label
+            }
+            // v1.11 에서 장비가 생긴 종목은 고르기 전에는 아무것도 적지 않는다
+            f.copy(label = label, default = if (sportKey in NEW_SPORTS) "" else f.default)
+        }
     }
 
     /** "6.0m² · 115L · 900" 처럼 한 줄로 */
@@ -59,7 +77,7 @@ object Gear {
 
     /** 가장 중요한 두 가지만: "6.2m² · 118L" */
     fun mainText(gear: Map<String, String>): String =
-        listOf("sail", "wing", "board").mapNotNull { k -> gear[k]?.takeIf { it.isNotEmpty() }?.let { FIELDS.getValue(k).show(it) } }.joinToString(" · ")
+        listOf("sail", "wing", "kite", "board").mapNotNull { k -> gear[k]?.takeIf { it.isNotEmpty() }?.let { FIELDS.getValue(k).show(it) } }.joinToString(" · ")
 
     val KEYS: List<String> = FIELDS.keys.toList()
 }
@@ -73,6 +91,7 @@ object OwnGear {
 
     private val RULES = mapOf(
         "sail" to Rule(1.0, 15.0, "5.4", decimal = true),
+        "kite" to Rule(2.0, 25.0, "9.0", decimal = true),
         "wing" to Rule(1.0, 12.0, "4.2", decimal = true),
         "board" to Rule(15.0, 400.0, "118", "L"),
         "front" to Rule(200.0, 3500.0, "870"),
@@ -81,7 +100,18 @@ object OwnGear {
         "fin" to Rule(5.0, 80.0, "37", "cm", decimal = true)
     )
 
-    fun example(field: String): String = RULES[field]?.example ?: "1"
+    /** 숫자판에 흐리게 보여 줄 보기 (종목마다 보드 크기가 많이 다르다) */
+    fun example(field: String, sportKey: String = ""): String = when {
+        field == "board" && sportKey == "Surf" -> "32"
+        field == "board" && sportKey == "SUP" -> "230"
+        else -> RULES[field]?.example ?: "1"
+    }
+
+    fun widthExample(sportKey: String): String = when (sportKey) {
+        "Surf" -> "51"
+        "SUP" -> "81"
+        else -> "72"
+    }
 
     fun hasDecimal(field: String): Boolean = RULES[field]?.decimal == true
 
@@ -91,7 +121,7 @@ object OwnGear {
         val n = number.toDoubleOrNull() ?: return null
         if (n < r.min || n > r.max) return null
         // 세일 · 윙은 "6" 도 "6.0" 으로 적는다 (넣은 소수 자리는 그대로)
-        val main = if (field == "sail" || field == "wing") (if (number.substringAfter('.', "").length > 1) plain(n) else String.format(java.util.Locale.US, "%.1f", n)) else plain(n)
+        val main = if (field == "sail" || field == "wing" || field == "kite") (if (number.substringAfter('.', "").length > 1) plain(n) else String.format(java.util.Locale.US, "%.1f", n)) else plain(n)
         if (field != "board" || width.isEmpty()) return main + r.suffix
         val w = width.toDoubleOrNull() ?: return null
         if (w < 30.0 || w > 130.0) return null
