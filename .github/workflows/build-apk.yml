@@ -33,6 +33,9 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: GPS 필터 회귀 시험
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace --console=plain
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace --console=plain
 

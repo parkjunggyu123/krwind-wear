@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.location.Location
 import com.krwind.wear.data.SessionSummary
 import com.krwind.wear.data.BatteryUse
 import android.os.BatteryManager
@@ -25,17 +26,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
-import com.google.android.gms.location.FusedLocationProviderClient
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 import com.krwind.wear.MainActivity
 import com.krwind.wear.R
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.Sport
+import com.krwind.wear.gps.LocationFeed
 import com.krwind.wear.data.Sports
 import com.krwind.wear.gps.BuzzEvent
 import com.krwind.wear.gps.LiveSessionTracker
@@ -86,7 +82,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
 
     @Volatile
     private var batteryCharged = false
-    private lateinit var fused: FusedLocationProviderClient
+    private lateinit var feed: LocationFeed
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var tracker: LiveSessionTracker? = null
@@ -113,7 +109,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
     override fun onCreate() {
         super.onCreate()
         prefs = AppPrefs(this)
-        fused = LocationServices.getFusedLocationProviderClient(this)
+        feed = LocationFeed(this, ::onFix)
         createNotificationChannel()
     }
 
@@ -345,13 +341,8 @@ class RecordingForegroundService : Service(), SensorEventListener {
     // ------------------------------------------------------------------ location
 
     private fun startLocationUpdates() {
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(500L)
-            .setMaxUpdateDelayMillis(2000L)
-            .setWaitForAccurateLocation(false)
-            .build()
         try {
-            fused.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+            feed.start()
         } catch (_: SecurityException) {
             RecordingStateHolder.update { it.copy(lastError = "위치 권한 없음 — 워치 설정에서 위치를 허용하세요") }
         } catch (_: Exception) {
@@ -360,22 +351,18 @@ class RecordingForegroundService : Service(), SensorEventListener {
 
     private fun stopLocationUpdates() {
         try {
-            fused.removeLocationUpdates(locationCallback)
+            feed.stop()
         } catch (_: Exception) {
         }
     }
 
-    private val locationCallback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) {
-            val tr = tracker ?: return
-            if (!recording) return
-            for (location in result.locations) {
-                if (tr.paused) continue
-                val buzzes = tr.onLocation(location)
-                for (b in buzzes) onBuzz(b)
-            }
-            publishLive()
+    private fun onFix(location: Location) {
+        val tr = tracker ?: return
+        if (!recording) return
+        if (!tr.paused) {
+            for (b in tr.onLocation(location)) onBuzz(b)
         }
+        publishLive()
     }
 
     // ------------------------------------------------------------------ ticker · UI state

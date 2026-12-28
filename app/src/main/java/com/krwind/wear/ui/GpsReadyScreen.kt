@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,14 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Gear
 import com.krwind.wear.data.Sport
+import com.krwind.wear.gps.LocationFeed
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.service.startKrWindRecording
 import com.krwind.wear.util.Format
@@ -140,32 +135,18 @@ fun GpsReadyScreen(
         if (!hasLocationPerm || live.recording) {
             return@DisposableEffect onDispose { }
         }
-        val fused = LocationServices.getFusedLocationProviderClient(context)
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(500L)
-            .setMaxUpdateDelayMillis(2000L)
-            .setWaitForAccurateLocation(false)
-            .build()
-        val callback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                val loc = result.lastLocation ?: return
-                if (loc.hasAccuracy()) {
-                    accM = loc.accuracy
-                    ready = loc.accuracy <= 12f
-                }
+        // 기록할 때와 같은 곳(워치 GPS 먼저)에서 받아야 "준비 완료"가 정말 준비된 것이다
+        val feed = LocationFeed(context) { loc ->
+            if (loc.hasAccuracy()) {
+                accM = loc.accuracy
+                ready = loc.accuracy <= 12f
             }
         }
         try {
-            fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
-        } catch (_: SecurityException) {
+            feed.start()
         } catch (_: Exception) {
         }
-        onDispose {
-            try {
-                fused.removeLocationUpdates(callback)
-            } catch (_: Exception) {
-            }
-        }
+        onDispose { feed.stop() }
     }
 
     Box(

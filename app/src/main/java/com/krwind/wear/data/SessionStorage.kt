@@ -21,7 +21,7 @@ object SessionStorage {
     private const val INDEX_BACKUP = "index.bak.json"
     private const val MAX_INDEX = 300
     private const val ACTIVE_PREFIX = "active-"
-    private const val APP_VERSION = "1.7.1"
+    private const val APP_VERSION = "1.8.0"
 
     /** 지금 기록 중인 세션 id — 복구 대상에서 뺀다. */
     @Volatile
@@ -205,11 +205,15 @@ object SessionStorage {
             sb.append("</krw:gear></extensions>\n")
         }
         sb.append("    <trkseg>\n")
-        for (p in points) {
+        for ((i, p) in points.withIndex()) {
+            // 신호가 끊겼거나 위치가 늦게 따라온 자리에서는 선을 끊는다 → 다른 앱이 그 사이를 엄청난 속도로 계산하지 않는다
+            if (p.gap && i > 0) sb.append("    </trkseg>\n    <trkseg>\n")
             sb.append("      <trkpt lat=\"").append(latLon(p.lat)).append("\" lon=\"").append(latLon(p.lon)).append("\">")
             sb.append("<time>").append(isoTime(p.tMs)).append("</time>")
             sb.append("<extensions>")
             sb.append("<krw:speedKts>").append(fmt3(p.speedKts)).append("</krw:speedKts>")
+            val chip = p.chipKts
+            if (chip != null) sb.append("<krw:gpsKts>").append(fmt3(chip)).append("</krw:gpsKts>")
             sb.append("<krw:course>").append(fmt1(p.headingDeg)).append("</krw:course>")
             sb.append("<krw:accuracyM>").append(fmt1(p.accM)).append("</krw:accuracyM>")
             val hr = p.hrBpm
