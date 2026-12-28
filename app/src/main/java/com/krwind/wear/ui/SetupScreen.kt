@@ -59,6 +59,12 @@ private const val BASIC = 3
 private const val LOCATION = 4
 private const val READY = 5
 
+private fun faceName(key: String) = when (key) {
+    "bigspeed" -> "초대형 스피드"
+    "pro" -> "프로 데이터"
+    else -> "클래식"
+}
+
 /**
  * 처음 설치한 사람에게 한 번만 나오는 설정: 인사 → 종목 → 기록 화면 → 꼭 필요한 설정 3개 → 위치 → 끝.
  * 고른 값은 마지막 화면에 왔을 때 한꺼번에 저장한다. 건너뛰면 기본값을 그대로 쓴다.
@@ -134,7 +140,7 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
                 fun turn(d: Int) {
                     pickedFace = FACE_OPTIONS[(at + d + FACE_OPTIONS.size) % FACE_OPTIONS.size].first
                 }
-                WText(FACE_OPTIONS[at].second, color = KW.Teal, size = 14.sp, weight = FontWeight.Black)
+                WText(faceName(face), color = KW.Teal, size = 14.sp, weight = FontWeight.Black)
                 WText(if (face == main.recommendedFace) "★ " + main.koreanName + " 추천" else " ", color = KW.Amber, size = 11.sp, weight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,8 +185,7 @@ fun SetupScreen(prefs: AppPrefs, onDone: (Sport?) -> Unit) {
                     picked.size > 1 -> main.koreanName + " 외 " + (picked.size - 1) + "개"
                     else -> main.koreanName
                 }
-                val style = FACE_OPTIONS.firstOrNull { it.first == prefs.faceStyle }?.second ?: "클래식"
-                WText(who + "\n" + style + " · " + Format.unitLabel(prefs.unit), color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold, maxLines = 2)
+                WText(who + "\n" + faceName(prefs.faceStyle) + " · " + Format.unitLabel(prefs.unit), color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold, maxLines = 2)
                 Spacer(Modifier.height(6.dp))
                 BigButton("기록하러 가기", 116.dp) { onDone(if (skipped) null else main) }
                 Spacer(Modifier.height(3.dp))
