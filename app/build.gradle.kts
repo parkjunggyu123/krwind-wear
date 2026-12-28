@@ -89,7 +89,7 @@ android {
 
 dependencies {
     // Compose BOM (ui/foundation/runtime 1.6.8) — matches Wear Compose 1.3.1 (built on Compose 1.6.x)
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")

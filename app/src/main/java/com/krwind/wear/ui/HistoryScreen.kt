@@ -181,9 +181,9 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
     ) {
         HText("✓ 저장 완료 · " + summary.sportName, color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
         HText(
-            Format.dateTime(summary.startTs) + " · " + Format.elapsed(summary.elapsedSec) + " · " + summary.pointCount + "포인트",
+            Format.dateTime(summary.startTs),
             color = KW.TextDim,
-            size = 11.5.sp,
+            size = 12.sp,
             weight = FontWeight.Bold
         )
         Spacer(Modifier.height(4.dp))
@@ -270,20 +270,26 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
         } else {
             // ---- 기존 종목(윈드포일 · 윈드서핑 · 윙포일 등) 요약 그대로 ----
             HText(
-                Format.elapsed(summary.elapsedSec) + " · " + Format.distText(summary.distM, unit) + " · 평균 " + Format.speedText(summary.avgKts, unit) + " " + Format.unitLabel(unit),
+                Format.elapsed(summary.elapsedSec) + " · " + Format.distText(summary.distM, unit),
+                color = KW.TextMid,
+                size = 15.sp,
+                weight = FontWeight.Bold
+            )
+            HText(
+                "최고 " + Format.speedText(summary.maxKts, unit) + " " + Format.unitLabel(unit),
+                color = maxColor,
+                size = 18.sp,
+                weight = FontWeight.Black
+            )
+            HText(
+                "평균 " + Format.speedText(summary.avgKts, unit) + " · 포일링 " + summary.foilPct + "%",
                 color = KW.TextMid,
                 size = 13.sp,
                 weight = FontWeight.Bold
             )
-            HText(
-                "최고 " + Format.speedText(summary.maxKts, unit) + " " + Format.unitLabel(unit) + " · 포일링 " + summary.foilPct + "%",
-                color = maxColor,
-                size = 15.sp,
-                weight = FontWeight.Black
-            )
             val b = summary.best
             HText(
-                "최고 2초 " + Format.speedTextOrDash(b.best2sKts, unit) +
+                "2초 " + Format.speedTextOrDash(b.best2sKts, unit) +
                     " · 5초 " + Format.speedTextOrDash(b.best5sKts, unit) +
                     " · 10초 " + Format.speedTextOrDash(b.best10sKts, unit),
                 color = KW.TextDim,
