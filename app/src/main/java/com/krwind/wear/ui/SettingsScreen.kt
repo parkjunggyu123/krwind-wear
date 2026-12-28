@@ -65,7 +65,7 @@ private fun snapshotOf(p: AppPrefs) = SettingsSnapshot(
     autoTrimNote = p.autoTrimNote
 )
 
-private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형 스피드", "pro" to "프로 데이터")
+private val FACE_OPTIONS = listOf("classic" to "클래식", "bigspeed" to "초대형", "pro" to "프로")
 private val MIN_KTS_OPTIONS = listOf(5f, 8f, 10f, 12f, 15f)
 
 /**
