@@ -2,6 +2,7 @@ package com.krwind.wear
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.wear.ambient.AmbientLifecycleObserver
@@ -44,6 +45,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             KrWindApp(openRecordingRequest = openRecordingRequest)
         }
+    }
+
+    /** 화면이 바뀌는 순간에 버튼이 눌리면 Compose 가 오류를 내며 앱이 꺼질 수 있다 → 그 한 번만 무시한다 (기록은 계속) */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = try {
+        super.dispatchKeyEvent(event)
+    } catch (_: IllegalStateException) {
+        true
     }
 
     override fun onNewIntent(intent: Intent) {

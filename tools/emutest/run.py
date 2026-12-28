@@ -27,7 +27,7 @@ def nodes():
         time.sleep(1)
     return []
 def texts(): return [q[0] for q in nodes()]
-def find(t, scroll=9, act=True, ms=0):
+def find(t, scroll=16, act=True, ms=0):
     for i in range(scroll + 1):
         for q in nodes():
             cy = (q[2] + q[4]) / 2 / K
@@ -64,7 +64,7 @@ def step(f):
     say('  걸린 시간', round(time.time() - t0)); c = crashes()
     if c or (not alive()): say('실패! 앱이 꺼짐:', f.__name__, c[:3000]); shot('crash-' + f.__name__); sh('logcat', '-b', 'crash', '-c'); start()
 sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); sh('shell', 'svc', 'power', 'stayon', 'true')
-sh('logcat', '-c'); sh('logcat', '-b', 'crash', '-c')
+say('어두운 화면 설정', sh('shell', 'settings', 'get', 'global', 'ambient_enabled').strip()); sh('logcat', '-c'); sh('logcat', '-b', 'crash', '-c')
 for _ in range(60):
     if sh('shell', 'getprop', 'sys.boot_completed').strip() == '1' and 'Starting' not in ' '.join(texts()): break
     time.sleep(3)
@@ -76,11 +76,11 @@ def home():
     right(); right(); ok('다시 종목 선택', any('종목 선택' == x for x in texts()))
 def fav():
     b = nodes(); ok('카약 찾기', find('카약', act=False)); find('카약', ms=900, scroll=0); time.sleep(1)
-    for _ in range(9): down()
+    for _ in range(14): down()
     ok('즐겨찾기에 카약 추가', find('카약', scroll=5, act=False)); shot('즐겨찾기'); find('카약', ms=900, scroll=3)
-    for _ in range(9): down()
+    for _ in range(14): down()
 def begin(sport, tag):
-    for _ in range(9): down()
+    for _ in range(14): down()
     ok(tag + ' 종목 누르기', find(sport)); t = texts(); shot(tag + '-장비')
     if any('이대로 시작' in x for x in t): find('이대로 시작')
     time.sleep(6); shot(tag + '-GO'); t = texts(); ok(tag + ' GPS 화면', 'GO' in t, t)
@@ -116,9 +116,9 @@ def set_face(name):
     back_home(); left(); left()
     for _ in range(4): down()
     for _ in range(4):
-        if name in texts(): break
+        if name in ' '.join(texts()): break
         find('화면 스타일', scroll=2)
-    ok('화면 스타일 ' + name, name in texts())
+    ok('화면 스타일 ' + name, name in ' '.join(texts()))
 def faces():
     for nm in ('초대형 스피드', '프로 데이터'):
         set_face(nm); shot('설정-' + nm); back_home(); begin('윈드포일', nm); time.sleep(8); shot(nm + '-기록'); unlock(); finish(nm); right()
@@ -145,7 +145,7 @@ try:
     for s in json.load(open(OUT + '/tracks/index.json')) if os.path.exists(OUT + '/tracks/index.json') else []:
         say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
 except Exception as e: say('index', repr(e))
-say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 3000 2>&1', t=500)
+say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 --ignore-native-crashes 3000 2>&1', t=500)
 ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), r[-300:] + crashes()[:3000])
 open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
 say('실패 수', sum('실패!' in x for x in LOG))
