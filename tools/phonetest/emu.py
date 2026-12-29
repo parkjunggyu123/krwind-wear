@@ -9,7 +9,7 @@ def sh(*a, t=60):
 def say(*a): m = ' '.join(map(str, a)); print(m, flush=True); LOG.append(m); open('out/report.txt', 'w').write('\n'.join(LOG))
 def ok(n, c, x=''): say('통과' if c else '실패!', n, '' if c else x); c or bad.append(n)
 k = [0]
-def shot(n): k[0] += 1; open(f'out/{k[0]:02d}-{n}.png', 'wb').write(S.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+def shot(n): k[0] += 1; time.sleep(1); open(f'out/{k[0]:02d}-{n}.png', 'wb').write(S.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
 W = [None, 0]
 def connect():
     for _ in range(40):
@@ -66,3 +66,11 @@ r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)")
 r = js("call('wipe').then(r=>r.error||'ok')"); ok('서버 기록 모두 지움', r == 'ok', r); ok('랭킹에서도 사라짐', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>!L.some(x=>x.nickname==='%s'))" % name, 20))
 sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '-s', '7', '1200', t=180); time.sleep(3); c = sh('logcat', '-d', '-b', 'crash'); ok('마구 눌러도 안 꺼짐', PKG not in c, c[:2500]); shot('마구누른뒤')
 g['on'] = False; open('out/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if 'WindLog' in l or 'chromium' in l or 'AndroidRuntime' in l)[-20000:]); say('실패', len(bad), bad)
+import base64, glob, io
+from PIL import Image
+fs = sorted(glob.glob('out/*.png')); im = Image.new('RGB', (6 * 366, (len(fs) + 5) // 6 * 806), 'white')
+for i, f in enumerate(fs):
+    try: im.paste(Image.open(f).convert('RGB').resize((360, 800)), (i % 6 * 366, i // 6 * 806))
+    except Exception: pass
+b = io.BytesIO(); im.save(b, 'JPEG', quality=70); d = base64.b64encode(b.getvalue()).decode()
+for i in range(0, len(d), 3000): print('IMG', d[i:i + 3000])

@@ -246,7 +246,7 @@ P.live = () => {
   const map = new TileMap($('#lm'), { label: '입수 중인 스팟 지도', pad: [44, 40, 40, 40], tap: (x, y) => { const h = hits.find(q => Math.hypot(q.x - x, q.y - y) < 34); if (h) { spotNow = h.n; dayNow = 0; go('wind'); } }, draw(g, m) {
     const by = new Map(count(vis())); hits = []; g.textAlign = 'center';
     for (const p of C.places) { const n = (by.get(p.name) || []).length, a = m.xy(p.lat, p.lon); if (a[0] < -40 || a[1] < -40 || a[0] > m.w + 40 || a[1] > m.h + 40) continue; hits.push({ x: a[0], y: a[1], n: p.name, on: n }); if (n) continue; g.beginPath(); g.arc(a[0], a[1], 5, 0, 7); g.fillStyle = '#62727f'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
-    for (const h of hits.filter(q => q.on)) { g.beginPath(); g.arc(h.x, h.y, 7, 0, 7); g.fillStyle = '#0d979c'; g.fill(); g.lineWidth = 2.500; g.strokeStyle = '#fff'; g.stroke(); const t = h.on + '명'; g.font = '900 15px "Noto Sans KR",sans-serif'; const w = g.measureText(t).width + 38; g.beginPath(); g.roundRect(h.x - w / 2, h.y - 46, w, 32, 16); g.fillStyle = '#04242b'; g.fill(); g.strokeStyle = '#2ee6c5'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.arc(h.x - w / 2 + 16, h.y - 30, 4.500, 0, 7); g.fillStyle = '#2ee6c5'; g.fill(); g.fillStyle = '#fff'; g.fillText(t, h.x + 7, h.y - 24.500); g.font = '800 13px "Noto Sans KR",sans-serif'; g.lineWidth = 3.500; g.strokeStyle = '#fff'; g.strokeText(h.n, h.x, h.y + 22); g.fillStyle = '#12354b'; g.fillText(h.n, h.x, h.y + 22); }
+    for (const h of hits.filter(q => q.on)) { g.beginPath(); g.arc(h.x, h.y, 7, 0, 7); g.fillStyle = '#0d979c'; g.fill(); g.lineWidth = 2.500; g.strokeStyle = '#fff'; g.stroke(); const t = h.on + '명'; g.font = '900 15px "Noto Sans KR",sans-serif'; const w = g.measureText(t).width + 38; g.beginPath(); pill(g, h.x - w / 2, h.y - 46, w, 32); g.fillStyle = '#04242b'; g.fill(); g.strokeStyle = '#2ee6c5'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.arc(h.x - w / 2 + 16, h.y - 30, 4.500, 0, 7); g.fillStyle = '#2ee6c5'; g.fill(); g.fillStyle = '#fff'; g.fillText(t, h.x + 7, h.y - 24.500); g.font = '800 13px "Noto Sans KR",sans-serif'; g.lineWidth = 3.500; g.strokeStyle = '#fff'; g.strokeText(h.n, h.x, h.y + 22); g.fillStyle = '#12354b'; g.fillText(h.n, h.x, h.y + 22); }
     hits.sort((a, b) => b.on - a.on);
   } }); maps.push(map); let fitted = 0; map.fit([33.9, 126.1, 37.8, 129.6]);
   const draw = () => {
@@ -257,6 +257,7 @@ P.live = () => {
   };
   const load = async () => { if (document.hidden) return; L = await open_('live_now'); draw(); }; load(); timer = setInterval(load, 60000);
 };
+const pill = (g, x, y, w, h) => { const r = h / 2; g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 const sw = (on, k, l) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${l}" data-sw="${k}"><i></i></button>`;
 async function flip(k) { if (!C.me.asked) await askPublic(); else C.me = await call('share', { live: k === 'live' ? !C.me.live : C.me.live, rank: k === 'rank' ? !C.me.rank : C.me.rank }); go(tab); }
 

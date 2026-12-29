@@ -224,11 +224,26 @@ def server():
     # 끄고 지우기
     right(); back_home(); left(); left(); find('공개 · 별명'); find('랭킹 공개'); ok('끄면 랭킹에서 숨음', wait(lambda: not mine('ranking', {'p_period': 'today'})))
     find('서버 기록 지우기'); shot('공개-지우기'); find('서버 기록 지우기', scroll=0) or find('한 번 더', scroll=0); time.sleep(6); shot('공개-지움'); ok('서버 로그인도 지움', not cloud('refresh')); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); back_home()
+def pair():
+    # 폰 역할: 새 익명 사용자로 로그인해 워치에 뜬 6자리를 넣는다. 끝나면 둘 다 지운다
+    import urllib.request
+    kv = dict(l.strip().split('=', 1) for l in open('server.properties') if '=' in l and not l.startswith('#'))
+    def post(path, body, tok=None):
+        q = urllib.request.Request(kv['url'] + path, json.dumps(body).encode(), {'apikey': kv['publishableKey'], 'Content-Type': 'application/json', **({'Authorization': 'Bearer ' + tok} if tok else {})})
+        return json.loads(urllib.request.urlopen(q, timeout=30).read() or 'null')
+    tok = post('/auth/v1/signup', {})['access_token']; rpc = lambda f, b={}: post('/rest/v1/rpc/' + f, b, tok); rpc('my_profile')
+    try:
+        back_home(); left(); left(); find('공개 · 별명'); ok('폰과 연결 누르기', find('폰과 연결')); time.sleep(6); t = texts(); shot('폰연결-숫자')
+        c = next((x.replace(' ', '') for x in t if re.fullmatch(r'\d{3} \d{3}', x)), ''); ok('여섯 자리가 뜸', len(c) == 6, t); ok('남은 시간', any('남음' in x for x in t), t)
+        r = rpc('pair_accept', {'p_code': c}); ok('폰에서 연결됨', r.get('ok'), r); time.sleep(12); t = texts(); shot('폰연결-끝'); ok('워치 화면이 저절로 닫힘', any('폰과 연결했어요' in x for x in t), t); ok('한 사람으로 묶임', rpc('my_profile')['devices'] == 2)
+    finally:
+        rpc('delete_me')
+    sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); back_home()
 def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (setup, home, sports, server, owngear): say('==', f.__name__); step(f)
+for f in (setup, home, sports, server, pair, owngear): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:
