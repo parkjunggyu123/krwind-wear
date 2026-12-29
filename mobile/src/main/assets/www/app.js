@@ -50,6 +50,7 @@ const grp = k => /^(SUP|SUPFoil|Kayak|Surfski|Rowing)$/.test(k) ? 'sup' : /^(Sur
 /* 지금 타는 곳: 고른 곳 → 소속 클럽 → 즐겨찾기 순서. 스팟 목록과 지도가 여기를 중심으로 나온다 */
 const place = n => C.places.find(p => p.name === n);
 /* 하위 클럽(뚝섬 13호 등): 서버가 알려 준다. 소속과 클럽 랭킹에만 쓰고 지도·찾기에는 넣지 않는다 */
+const ro = w => { const c = w.charCodeAt(w.length - 1) - 44032, b = c >= 0 && c < 11172 ? c % 28 : 0; return w + (b && b !== 8 ? '으로' : '로'); };   // 울산으로 · 거제로
 const subsOf = n => ls.get('wl_subs', []).filter(x => x.parent === n), subOf = n => ls.get('wl_subs', []).find(x => x.name === n);
 const clubBits = n => { const m = subOf(n) && /^(.*) \(([^()]+)\)$/.exec(n); return m ? [m[1], m[2]] : [n, '']; }, homeClub = () => { const x = subOf(C.me.club); return x ? x.parent : C.me.club; };
 const base = () => place(ls.get('wl_base')) || place(homeClub()) || place(favs()[0]) || C.places[0];
@@ -478,9 +479,10 @@ function pickClub(v, up) {
   const d = sheet(`<div class="h2" style="font-size:20px">${up ? `${esc(up.split(' ')[0])} 어느 클럽이세요?` : '내 클럽'}</div><input class="t" placeholder="${up ? (subsOf(up).some(x => /호\)$/.test(x.name)) ? '번호나 이름 (예: 13, 돌핀)' : '클럽 이름') : '클럽 이름이나 지역'}" aria-label="클럽 찾기"><button class="btn" data-ask style="flex:none;min-height:46px;font-size:15px;color:var(--teal2)">＋ 우리 클럽이 없어요 · 추가 요청</button><section class="card" id="cl" style="flex:none"></section><button class="btn" data-n>돌아가기</button>`);
   const li = (k, n, t, s, no) => `<button class="li" data-${k}="${esc(n)}">${no == null ? '' : `<span class="no">${esc(no)}</span>`}<span class="f"><b>${esc(t)}</b><br><span class="g">${esc(s)}</span></span>${n === v.club ? '<span class="val">지금</span>' : k === 'p' ? '<span class="val">›</span>' : ''}</button>`;
   const nums = up && subsOf(up).some(x => /호\)$/.test(x.name)), sub = x => { const [n, h] = clubBits(x.name); return li('c', x.name, n, h, nums ? (/([\d·-]+)호$/.exec(h) || [0, '–'])[1] : null); };
-  const top = c => { const p = place(c), k = subsOf(c).length; return li(k ? 'p' : 'c', c, c, [p && p.region, k && '하위 클럽 고르기'].filter(Boolean).join(' · ')); };
-  const f = () => { const q = $('input', d).value.trim(), L = up ? (q ? '' : li('c', up, '소속 클럽 없음', `${up.split(' ')[0]}으로만 나와요`, nums ? '–' : null)) + subsOf(up).filter(x => x.name.includes(q)).map(sub).join('')
-    : (q ? '' : li('c', '', '없음', '소속 클럽을 정하지 않아요')) + C.clubs.filter(c => c.includes(q) || (place(c) || { region: '' }).region.includes(q)).map(top).join('') + ls.get('wl_subs', []).filter(x => q ? x.name.includes(q) && (!x.parent || clubBits(x.name)[0].includes(q)) : !x.parent).map(sub).join('');
+  const top = c => { const p = place(c), S = subsOf(c), k = S.length > 1; return li(k ? 'p' : 'c', c, c, [p && p.region, k && '하위 클럽 고르기'].filter(Boolean).join(' · ')) + (S.length === 1 ? sub(S[0]) : ''); };   // 하위 클럽이 하나뿐이면 바로 아래에 보여 준다
+  const hit = (c, q) => c.includes(q) || (place(c) || { region: '' }).region.includes(q), solo = x => x.parent && C.clubs.includes(x.parent) && subsOf(x.parent).length === 1;
+  const f = () => { const q = $('input', d).value.trim(), L = up ? (q ? '' : li('c', up, '소속 클럽 없음', `${ro(up.split(' ')[0])}만 나와요`, nums ? '–' : null)) + subsOf(up).filter(x => x.name.includes(q)).map(sub).join('')
+    : (q ? '' : li('c', '', '없음', '소속 클럽을 정하지 않아요')) + C.clubs.filter(c => hit(c, q)).map(top).join('') + ls.get('wl_subs', []).filter(x => q ? !(solo(x) && hit(x.parent, q)) && x.name.includes(q) && (!x.parent || clubBits(x.name)[0].includes(q)) : !x.parent).map(sub).join('');
     $('#cl', d).innerHTML = L || '<div class="empty"><b>찾는 클럽이 없어요</b>위의 추가 요청을 눌러 알려 주세요</div>'; $$('[data-c]', d).forEach(b => b.onclick = () => { v.club = b.dataset.c; profile(v); }); $$('[data-p]', d).forEach(b => b.onclick = () => pickClub(v, b.dataset.p)); };
   $('input', d).oninput = f; $('[data-n]', d).onclick = () => up ? pickClub(v) : profile(v); f();
   $('[data-ask]', d).onclick = () => { const q = $('input', d).value.trim(); if (!up) return report(null, null, { club: true, name: q }); const p = place(up); report(...spotAt(p), { edit: 1, sub: 1, club: true, name: up, sp: p.sports.split(' '), note: '하위 클럽 추가: ' + q }); };
