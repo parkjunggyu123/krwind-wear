@@ -1,22 +1,21 @@
 name: 서버 멈춤 방지 핑
 # Supabase 무료 서버는 일주일 동안 사용이 너무 적으면 멈춘다. 겨울 비수기에도 하루 두 번 접속해 둔다.
-# 값은 저장소 Variables 에 넣는다(둘 다 공개돼도 되는 값). Secret key 는 절대 쓰지 않는다.
+# 주소는 server.properties 에 있다(공개돼도 되는 값). Secret key 는 절대 쓰지 않는다.
 on:
   schedule:
     - cron: '23 0,12 * * *'   # 한국 시각 오전 9:23 · 오후 9:23
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
 jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      URL: ${{ vars.SUPABASE_URL }}
-      KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
     steps:
+      - uses: actions/checkout@v4
       - name: 접속해 보기 (실패하면 GitHub 이 메일로 알려 준다)
         run: |
-          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "아직 서버 주소가 없어 건너뜁니다."; exit 0; fi
+          URL=$(sed -n 's/^url=//p' server.properties); KEY=$(sed -n 's/^publishableKey=//p' server.properties)
           case "$KEY" in sb_secret_*) echo "::error::비밀 키가 들어 있습니다. 지금 지우고 Supabase 에서 새로 발급하세요."; exit 1;; esac
           for f in ping live_now; do
             curl -fsS --retry 4 --retry-all-errors --retry-delay 20 --max-time 30 -o /dev/null \
