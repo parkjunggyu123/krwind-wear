@@ -172,6 +172,6 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
     }
 
     private companion object {
-        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra")
+        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs")
     }
 }
