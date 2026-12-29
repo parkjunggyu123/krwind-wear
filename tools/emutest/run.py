@@ -236,7 +236,7 @@ try:
         say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
 except Exception as e: say('index', repr(e))
 say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 --ignore-native-crashes 1500 2>&1', t=500)
-ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), ' / '.join(l.strip() for l in r.splitlines() if re.search('abort|CRASH:|ANR|finished|Exception|not responding|injected|Error|denied', l))[-900:] + crashes()[:3000])
+ok('3000번 마구 눌러도 안 꺼짐', 'Events injected: 1500' in r and not crashes(), ' / '.join(l.strip() for l in r.splitlines() if re.search('abort|CRASH:|ANR|finished|Exception|not responding|injected|Error|denied', l))[-900:] + crashes()[:3000])
 open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
 say('실패 수', sum('실패!' in x for x in LOG))
 import base64, glob, io
