@@ -137,6 +137,8 @@ object Cloud {
             r.code == 404 -> "none"
             "place_exists" in r.text -> "이미 지도에 있는 곳이에요"
             "bad_name" in r.text -> "이름을 다시 봐 주세요 (2~30글자)"
+            "no_place" in r.text -> "아직 서버에 없는 곳이에요. 새 등록으로 보내 주세요"
+            "need_note" in r.text -> "무엇을 고칠지 적어 주세요"
             "too_many" in r.text -> "하루에 5곳까지 보낼 수 있어요"
             else -> "잠시 뒤 다시 해 주세요"
         }

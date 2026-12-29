@@ -117,7 +117,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "extra" -> PhoneStore.setExtra(a, o.getJSONArray("list"))
         "suggest" -> {
             val body = JSONObject().put("p_name", o.getString("name")).put("p_club", o.getBoolean("club")).put("p_lat", o.getDouble("lat"))
-                .put("p_lon", o.getDouble("lon")).put("p_sports", o.getJSONArray("sports")).put("p_note", o.optString("note"))
+                .put("p_lon", o.getDouble("lon")).put("p_sports", o.getJSONArray("sports")).put("p_note", o.optString("note")).put("p_edit", o.optBoolean("edit"))
             val e = Cloud.suggestPlace(a, body)
             if (e == "none") JSONObject().put("share", true) else JSONObject().put("error", e)
         }

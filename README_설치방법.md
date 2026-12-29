@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.5.1 (versionCode 105)** — 클럽·스팟 정보 수정 요청, 보내는 중·실패 안내와 다시 보내기.
+>
 > **폰 v0.5.0 (versionCode 104)** — 스팟 줄이 사라지던 문제 고침, 예보 표에 시간 표시, 지도에서 찍은 자리의 예보·물때와 내 장소, 클럽·스팟 등록 요청, 입수 중 지도에 클럽·스팟 표시.
 >
 > **폰 v0.4.0 (versionCode 103) · 워치 v1.13.1 (versionCode 1003)** — 예보 7가지 켜고 끄기 · 종합평균 · 대표 예보, 옆으로 미는 표, 지금 타는 곳 고르기, 해외 스팟 30곳(무이네·판랑 등).
@@ -261,7 +263,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1003** · versionName **1.13.1** / 폰 versionCode **104** · versionName **0.5.0** |
+| 앱 버전 | 워치 versionCode **1003** · versionName **1.13.1** / 폰 versionCode **105** · versionName **0.5.1** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---
