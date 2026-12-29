@@ -1,6 +1,7 @@
 package com.krwind.wear.net
 
 import android.content.Context
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -105,7 +106,9 @@ object Cloud {
                     p.remove(q.getString("key"))
                 }
                 true
-            } catch (_: java.io.IOException) {
+            } catch (e: java.io.IOException) {
+                // 원인만 남긴다 (별명·기록 내용은 적지 않는다)
+                Log.w("WindLog", "server: " + e)
                 false
             }
         }
@@ -147,8 +150,9 @@ object Cloud {
         net.withLock {
             try {
                 f(CloudPrefs(context))
-            } catch (_: Exception) {
-                "인터넷 연결을 확인해 주세요"
+            } catch (e: Exception) {
+                Log.w("WindLog", "server: " + e)
+                if (e is Busy) "서버가 바빠요. 잠시 뒤 다시" else "인터넷 연결을 확인해 주세요"
             }
         }
     }
@@ -161,6 +165,9 @@ object Cloud {
     }
 
     // ------------------------------------------------------------------ 통신
+
+    /** 인터넷은 되는데 서버가 받아 주지 않음 */
+    private class Busy(m: String) : java.io.IOException(m)
 
     internal class Reply(val code: Int, val text: String) {
         val ok get() = code in 200..299
@@ -179,10 +186,10 @@ object Cloud {
         if (p.refreshToken.isNotEmpty()) {
             val r = post("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", p.refreshToken), null)
             if (r.ok) return keep(p, r)
-            if (r.retry && r.code != 401) throw java.io.IOException("login " + r.code)
+            if (r.retry && r.code != 401) throw Busy("login " + r.code)
         }
         val r = post("/auth/v1/signup", JSONObject(), null)
-        if (!r.ok) throw java.io.IOException("signup " + r.code)
+        if (!r.ok) throw Busy("signup " + r.code)
         val t = keep(p, r)
         // 새로 만든 로그인에는 공개 여부가 비어 있으므로 다시 알린다
         post("/rest/v1/rpc/set_sharing", JSONObject().put("p_live", p.shareLive).put("p_rank", p.shareRank), t)

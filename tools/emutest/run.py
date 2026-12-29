@@ -205,10 +205,11 @@ def server():
     find('윈드포일'); find('이걸로 시작', scroll=0) or find('이대로 시작', scroll=3); time.sleep(6)
     ok('묻기 전에는 서버 로그인 없음', not cloud('refresh')); tap(100, 145); t = texts(); shot('공개-묻기'); ok('첫 기록 때 공개 묻기', '보여 주기' in t and '나만 보기' in t and not rec(), t)
     find('보여 주기', scroll=0); t = texts(); shot('공개-별명'); ok('별명 묻기', '입력하기' in t, t); find('나중에', scroll=0); time.sleep(4); ok('이어서 기록 시작', rec())
-    me = wait(lambda: cloud('nickname')); ok('서버가 지어 준 별명', (me or '').startswith('라이더'), me)
+    say('인터넷', sh('shell', 'ping -c 1 -W 3 8.8.8.8')[-90:], sh('shell', 'dumpsys connectivity | grep -m3 "NetworkAgentInfo{"')[:500])
+    me = wait(lambda: cloud('nickname')); say('앱이 남긴 말', sh('logcat', '-d', '-s', 'WindLog:W')[-600:]); ok('서버가 지어 준 별명', (me or '').startswith('라이더'), me)
     mine = lambda fn, b={}: [x for x in api(fn, b) if x['nickname'] == me]
     v = wait(lambda: mine('live_now'), 100); ok('입수 중에 보임', v and v[0]['spot'] == '광양 풍해인' and v[0]['sport'] == 'Windfoil', v); ok('좌표는 안 보냄', v and not re.search(r'34[.]9|127[.]7', json.dumps(v)))
-    time.sleep(45); unlock(); finish('서버')
+    time.sleep(70); unlock(); finish('서버')
     v = wait(lambda: mine('ranking', {'p_period': 'today'})); ok('랭킹에 올라감', v and v[0]['sessions'] == 1 and float(v[0]['km']) > .1, v); ok('입수 중에서 내려감', not mine('live_now'))
     if v: ix = sh('shell', 'cat', f'/sdcard/Android/data/{PKG}/files/tracks/index.json'); say('워치 기록 거리', re.findall(r'"distM":\s*([\d.]+)', ix))
     right(); back_home(); left(); left(); ok('설정에 공개', find('공개 · 별명')); t = texts(); shot('공개-설정'); ok('공개 설정 화면', '입수 중 공개' in t, t)
@@ -233,7 +234,7 @@ try:
         say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
 except Exception as e: say('index', repr(e))
 say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 --ignore-native-crashes 1500 2>&1', t=500)
-ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), r[-300:] + crashes()[:3000])
+ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), ' / '.join(l.strip() for l in r.splitlines() if re.search('abort|CRASH|ANR|finished|Exception|not responding|injected', l, re.I))[:900] + crashes()[:3000])
 open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
 say('실패 수', sum('실패!' in x for x in LOG))
 import base64, glob, io
