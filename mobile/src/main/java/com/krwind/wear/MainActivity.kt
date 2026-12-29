@@ -61,6 +61,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickRestore = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) lifecycleScope.launch(Dispatchers.IO) {
+            val n = try {
+                contentResolver.openInputStream(uri)!!.use { PhoneStore.restore(this@MainActivity, it) }
+            } catch (_: Exception) {
+                -1
+            }
+            js("WL.restored($n)")
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -177,6 +188,10 @@ class MainActivity : ComponentActivity() {
     fun saveBackup() {
         val day = java.time.LocalDate.now().toString()
         runOnUiThread { pickBackup.launch("windlog-$day.zip") }
+    }
+
+    fun openBackup() {
+        runOnUiThread { pickRestore.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }
     }
 
     private companion object {

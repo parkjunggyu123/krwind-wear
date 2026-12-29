@@ -120,7 +120,7 @@ jobs:
           fi
 
       - name: Build release AAB
-        run: gradle :wear:bundleRelease :mobile:bundleRelease --no-daemon --stacktrace --console=plain
+        run: gradle :wear:bundleRelease :mobile:bundleRelease :wear:assembleRelease :mobile:assembleRelease --no-daemon --stacktrace --console=plain
 
       - name: Show AAB output
         run: ls -la wear/build/outputs/bundle/release/ mobile/build/outputs/bundle/release/
@@ -132,6 +132,18 @@ jobs:
           M=$(fp mobile/build/outputs/bundle/release/mobile-release.aab)
           if [ "$W" != "$M" ]; then echo "::error::폰과 워치의 서명 키가 다릅니다"; exit 1; fi
           if [ "$W" = "unsigned" ]; then echo "둘 다 서명 없음 (Secrets 없음)"; else echo "둘 다 같은 키로 서명됨"; fi
+
+      # 늘 같은 키로 서명한 설치 파일 → 다음 버전을 지우지 않고 덮어 설치할 수 있다
+      - name: 설치 파일 모으기
+        run: |
+          mkdir -p install/phone install/watch
+          if [ -f mobile/build/outputs/apk/release/mobile-release.apk ]; then
+            cp mobile/build/outputs/apk/release/mobile-release.apk install/phone/windlog-phone.apk
+            cp wear/build/outputs/apk/release/wear-release.apk install/watch/windlog-watch.apk
+            for f in install/*/*.apk; do $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs "$f" | grep -m1 'SHA-256' | cut -c1-60; done
+          else
+            echo "::warning::서명 키가 없어 설치 파일을 만들지 않았습니다"
+          fi
 
       - name: Remove keystore before upload (keystore is never uploaded)
         run: rm -f upload-keystore.jks keystore.properties
@@ -150,4 +162,20 @@ jobs:
           name: krwind-mobile-release-aab
           path: mobile/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload phone install APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: windlog-phone
+          path: install/phone/*.apk
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload watch install APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: windlog-watch
+          path: install/watch/*.apk
+          if-no-files-found: warn
           retention-days: 30

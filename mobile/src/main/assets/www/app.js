@@ -44,6 +44,19 @@ function sheet(html, onClose) { const d = document.createElement('div'); d.inner
 function shut() { $('#sheet').hidden = true; $('#sheet').replaceChildren(); const f = sheetClose; sheetClose = null; if (f) f(); }
 const ask = (title, text, yes, cls = 'main') => new Promise(r => { const d = sheet(`<div class="h2">${title}</div><p class="g" style="font-size:15px">${text}</p><button class="btn ${cls === 'red' ? 'main' : cls}" data-y style="${cls === 'red' ? 'background:#b8262d' : ''}">${yes}</button><button class="btn" data-n>취소</button>`, () => r(false)); $('[data-y]', d).onclick = () => { sheetClose = null; shut(); r(true); }; $('[data-n]', d).onclick = shut; });
 
+/* 내가 타는 종목. 바람·물때의 스팟 목록도 지금 고른 종목으로 추린다 */
+const mine = () => { const L = (ls.get('wl_sports') || []).filter(k => C.sports.some(s => s.key === k)); return L.length ? L : [C.lastSport]; };
+const grp = k => /^(SUP|SUPFoil|Kayak|Surfski|Rowing)$/.test(k) ? 'sup' : /^(Surf|ProneFoil|Wakesurf)$/.test(k) ? 'surf' : 'windsurf';
+const spots = () => C.places.filter(p => p.sports.split(' ').includes(grp(C.lastSport)));
+function setSport(k) { if (grp(k) !== grp(C.lastSport)) { spotNow = null; dayNow = 0; } C.lastSport = k; ls.set('wl_sport', k); }
+const sportRow = () => `<div class="chips" style="margin:0 -14px;gap:8px">${mine().map(k => `<button class="sp ${k === C.lastSport ? 'on' : ''}" data-sp="${k}" aria-pressed="${k === C.lastSport}"><img src="/res/drawable/${sport(k).icon}.png" alt="">${esc(sport(k).name)}</button>`).join('')}<button class="sp" data-mysp aria-label="내 종목 고르기"><span class="plus">＋</span>종목</button></div>`;
+function mySports(first) {
+  const sel = new Set(ls.get('wl_sports') || []); let done = false; const d = sheet(`<div class="h2" style="font-size:21px">${first ? '어떤 종목을 타세요?' : '내 종목'}</div><p class="g" style="font-size:15px">여러 개 골라도 돼요. 고른 종목에 맞는 스팟만 보여 드려요</p><div class="sports">${C.sports.map(s => `<button data-s="${s.key}" class="${sel.has(s.key) ? 'on' : ''}" aria-pressed="${sel.has(s.key)}"><img src="/res/drawable/${s.icon}.png" alt="">${esc(s.name)}</button>`).join('')}</div><button class="btn main stick" data-ok></button>`);
+  const f = () => { $('[data-ok]', d).disabled = !sel.size; $('[data-ok]', d).textContent = sel.size ? `${sel.size}개 골랐어요` : '하나 이상 골라 주세요'; }; f();
+  $$('[data-s]', d).forEach(b => b.onclick = () => { const k = b.dataset.s, on = !sel.has(k); on ? sel.add(k) : sel.delete(k); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); f(); });
+  $('[data-ok]', d).onclick = () => { if (done) return; done = true; ls.set('wl_sports', [...sel]); if (!sel.has(C.lastSport)) setSport([...sel][0]); shut(); go(tab); };
+}
+
 /* ───────── 1 기록 ───────── */
 const recCard = r => `<button class="card" data-rec="${esc(r.id)}" style="display:block;width:100%">
 <div class="row" style="padding:14px 16px 10px">${icon(r.sportKey)}<div class="f"><div style="font-size:17px;font-weight:800">${esc(r.sportName)} <span class="tag">폰</span></div><div class="g ell">${day(r.t)}${r.spot ? ' · ' + esc(r.spot) : ''}</div></div></div>
@@ -53,7 +66,7 @@ const P = {};
 P.home = () => {
   const now = new Date(), mon = R.filter(r => { const d = new Date(r.t); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
   $('#view').innerHTML = `<div class="top" style="justify-content:flex-start"><img src="logo.png" alt="" style="width:32px;height:32px;border-radius:8px"><h1 class="f" style="font-size:21px">윈드로그</h1><button class="mini" data-pair style="min-height:40px;border-radius:20px;background:#fff;font-size:13px" id="wt">${ls.get('wl_watch', 0) ? '<span style="color:#1d9a55">●</span> 워치 연결됨' : '워치 연결'}</button></div>
-<div class="pad"><button class="start" data-start><span class="dot0"><i></i></span><span><b style="font-size:23px;font-weight:900">${C.live.on ? '기록 중 · 다시 보기' : '기록 시작'}</b><br><span style="font-size:14px">워치가 없어도 폰만으로 기록해요</span></span></button>
+<div class="pad">${sportRow()}<button class="start" data-start><span class="dot0"><i></i></span><span><b style="font-size:23px;font-weight:900">${C.live.on ? '기록 중 · 다시 보기' : sport(C.lastSport).name + ' 시작'}</b><br><span style="font-size:14px">워치가 없어도 폰만으로 기록해요</span></span></button>
 <button class="card p row" data-tab="live" style="background:#04242b;color:#fff;width:100%"><span class="pulse off" id="lp"></span><span class="f"><b style="font-size:17px;font-weight:900" id="lt">입수 중 확인하는 중</b><br><span id="ls" class="ell" style="display:block;font-size:13px;color:#b9d6da">&nbsp;</span></span><span style="font-size:14px;font-weight:700;color:#7ff3df">보기</span></button>
 <section class="card p"><div class="sb"><h2 style="font-size:16px;font-weight:800">${now.getMonth() + 1}월에 탄 거리</h2><span class="g">${mon.length}번 탔어요</span></div><div class="row" style="align-items:flex-end;justify-content:space-between;margin-top:4px"><div style="font-size:44px;line-height:1.1;font-weight:900;color:var(--navy)">${km(mon.reduce((a, r) => a + r.m, 0))}<span style="font-size:18px"> km</span></div><div class="g" style="text-align:right">최고 <b style="color:var(--org);font-size:16px">${spd(Math.max(0, ...mon.filter(r => r.trim || !r.trimSuggested).map(r => r.max)))} ${U()}</b><br><span id="rk"></span></div></div></section>
 <div class="sb" style="padding:2px 4px 0"><h2 style="font-size:16px;font-weight:800">내 기록</h2>${R.length > 3 ? '<button class="link" data-all>전체 보기</button>' : ''}</div>
@@ -66,20 +79,21 @@ function allRecords() { push(`<div class="top" style="justify-content:flex-start
 /* ───────── 기록 시작 → 기록 중 ───────── */
 async function startFlow() {
   if (C.live && C.live.on) return recScreen();
-  let cur = C.lastSport; const draw = async () => {
+  let cur = C.lastSport, every = false; const draw = async () => {
     const g = (await call('gearOf', { sport: cur })).fields.filter(f => f.own.length && f.key !== 'angle'), has = (await call('gearOf', { sport: cur })).fields.length;
-    const d = sheet(`<div class="h2" style="font-size:20px">오늘 뭐 탈까요?</div><div class="sports">${C.sports.map(s => `<button data-s="${s.key}" class="${s.key === cur ? 'on' : ''}"><img src="/res/drawable/${s.icon}.png" alt="">${esc(s.name)}</button>`).join('')}</div>
+    const d = sheet(`<div class="h2" style="font-size:20px">오늘 뭐 탈까요?</div><div class="sports">${C.sports.filter(s => every || s.key === cur || mine().includes(s.key)).map(s => `<button data-s="${s.key}" class="${s.key === cur ? 'on' : ''}"><img src="/res/drawable/${s.icon}.png" alt="">${esc(s.name)}</button>`).join('')}${every ? '' : '<button data-every><span class="plus">＋</span>다른 종목</button>'}</div>
 ${g.map(f => `<div><div class="g" style="font-weight:800;margin-bottom:5px">${esc(f.label)}</div><div class="chips" style="padding:0">${f.own.map(v => `<button class="chip ${v === f.cur ? 'on' : ''}" data-f="${f.key}" data-v="${esc(v)}">${esc(v.split('/')[0])}</button>`).join('')}</div></div>`).join('')}
 ${has ? `<button class="link" data-gear>${g.length ? '장비 추가 · 고치기' : '＋ 내 장비 등록하기 (안 해도 돼요)'}</button>` : ''}
 <button class="btn main stick" data-go style="min-height:60px;font-size:19px">${esc(sport(cur).name)} 기록 시작</button>`);
     $$('[data-s]', d).forEach(b => b.onclick = () => { cur = b.dataset.s; const y = d.scrollTop; draw().then(() => { $('#sheet>div').scrollTop = y; }); });
     $$('[data-f]', d).forEach(b => b.onclick = async () => { await call('gearPick', { sport: cur, field: b.dataset.f, v: b.dataset.v }); const y = d.scrollTop; await draw(); $('#sheet>div').scrollTop = y; });
+    if ($('[data-every]', d)) $('[data-every]', d).onclick = () => { every = true; draw(); };
     if ($('[data-gear]', d)) $('[data-gear]', d).onclick = () => gearEdit(cur, draw);
     $('[data-go]', d).onclick = async () => { if (!C.me.asked) { await askPublic(); } begin(cur); };
   }; draw();
 }
 async function begin(key) {
-  shut(); C.lastSport = key; const e = await call('start', { sport: key }); if (e && e.error) return toast(e.error); recScreen();
+  shut(); setSport(key); const e = await call('start', { sport: key }); if (e && e.error) return toast(e.error); recScreen();
 }
 function askPublic() {
   return new Promise(res => {
@@ -212,13 +226,13 @@ async function weather(p) {
     const h = a.hourly, o = { at: now, time: h.time, w: h.wind_speed_10m, g: h.wind_gusts_10m, d: h.wind_direction_10m, t: h.temperature_2m, sea: b && b.hourly ? b.hourly.sea_level_height_msl : null }; wx[k] = o; ls.set('wl_wx', { k, o }); return o;
   } catch (_) { const c = ls.get('wl_wx'); return c && c.k === k ? { ...c.o, old: 1 } : null; }
 }
-const favs = () => ls.get('wl_fav', ['광양 풍해인', '고성 당항포 클럽']).filter(n => C.places.some(p => p.name === n));
+const favs = () => ls.get('wl_fav', ['광양 풍해인', '고성 당항포 클럽']);
 let spotNow = null, dayNow = 0;
 P.wind = async () => {
-  const F = favs(), name = spotNow || F[0] || C.places[0].name, p = C.places.find(x => x.name === name), L = F.includes(name) ? F : [name, ...F], fv = F.includes(name);
-  const head = `<div class="top"><h1>바람·물때</h1><div class="row" style="gap:8px"><button class="round" data-fav aria-label="${fv ? '즐겨찾기 빼기' : '즐겨찾기 넣기'}">${ic('star', fv ? 'style="fill:#ffcf33;stroke:#8a6200"' : '')}</button><button class="round" data-find aria-label="스팟 찾기">${ic('find')}</button></div></div><div class="chips">${L.map(n => `<button class="chip ${n === name ? 'on' : ''}" data-spot="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
+  const A = favs(), S = spots(), F = A.filter(n => S.some(x => x.name === n)), name = spotNow || F[0] || S[0].name, p = C.places.find(x => x.name === name), L = F.includes(name) ? F : [name, ...F], fv = F.includes(name);
+  const head = `<div class="top"><h1>바람·물때</h1><div class="row" style="gap:8px"><a class="web" href="https://kr-wind-seven.vercel.app" aria-label="KR-WIND 웹사이트 열기">KR-WIND ↗</a><button class="round" data-fav aria-label="${fv ? '즐겨찾기 빼기' : '즐겨찾기 넣기'}">${ic('star', fv ? 'style="fill:#ffcf33;stroke:#8a6200"' : '')}</button><button class="round" data-find aria-label="스팟 찾기">${ic('find')}</button></div></div><div style="padding:0 14px 12px">${sportRow()}</div><div class="chips">${L.map(n => `<button class="chip ${n === name ? 'on' : ''}" data-spot="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
   $('#view').innerHTML = head + '<div class="pad" style="padding-top:12px" id="wb"><div class="card empty">예보를 받아 오는 중</div></div>';
-  $('[data-fav]').onclick = () => { ls.set('wl_fav', fv ? F.filter(n => n !== name) : [...F, name]); spotNow = name; P.wind(); }; $('[data-find]').onclick = findSpot; $$('[data-spot]').forEach(b => b.onclick = () => { spotNow = b.dataset.spot; dayNow = 0; P.wind(); });
+  $('[data-fav]').onclick = () => { ls.set('wl_fav', fv ? A.filter(n => n !== name) : [...A, name]); spotNow = name; P.wind(); }; $('[data-find]').onclick = findSpot; $$('[data-spot]').forEach(b => b.onclick = () => { spotNow = b.dataset.spot; dayNow = 0; P.wind(); });
   const w = await weather(p); if (tab !== 'wind' || !$('#wb') || (spotNow || name) !== name) return; if (!w) { $('#wb').innerHTML = '<div class="card empty"><b>예보를 받지 못했어요</b>인터넷 연결을 확인해 주세요<br><br><button class="btn main" data-tab="wind">다시 하기</button></div>'; return; }
   const n = new Date(), iso = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}T${String(n.getHours()).padStart(2, '0')}:00`, i0 = Math.max(0, w.time.indexOf(iso)), days = Math.floor(w.time.length / 24);
   const draw = () => {
@@ -234,7 +248,7 @@ ${ev.length ? `<section class="card p"><div class="sb"><h2 style="font-size:16px
   }; draw();
 };
 function findSpot() {
-  const d = sheet(`<div class="h2">스팟 찾기</div><input class="t" placeholder="이름으로 찾기" aria-label="이름으로 찾기"><div class="card" id="fl"></div>`), f = () => { const q = $('input', d).value.trim(); $('#fl', d).innerHTML = C.places.filter(p => p.name.includes(q)).map(p => `<button class="li" data-n="${esc(p.name)}"><b class="f">${esc(p.name)}</b><span class="g">${p.sports.split(' ').map(s => ({ windsurf: '윈드', sup: 'SUP', surf: '서핑' }[s] || '')).filter(Boolean).join(' · ')}</span></button>`).join('') || '<div class="empty">없어요</div>'; $$('[data-n]', d).forEach(b => b.onclick = () => { spotNow = b.dataset.n; dayNow = 0; shut(); P.wind(); }); }; $('input', d).oninput = f; f();
+  const d = sheet(`<div class="h2">${esc(sport(C.lastSport).name)} 스팟 찾기</div><input class="t" placeholder="이름으로 찾기" aria-label="이름으로 찾기"><div class="card" id="fl"></div>`), f = () => { const q = $('input', d).value.trim(); $('#fl', d).innerHTML = spots().filter(p => p.name.includes(q)).map(p => `<button class="li" data-n="${esc(p.name)}"><b class="f">${esc(p.name)}</b><span class="g">${p.sports.split(' ').map(s => ({ windsurf: '윈드', sup: 'SUP', surf: '서핑' }[s] || '')).filter(Boolean).join(' · ')}</span></button>`).join('') || '<div class="empty">이 종목 스팟에는 없어요</div>'; $$('[data-n]', d).forEach(b => b.onclick = () => { spotNow = b.dataset.n; dayNow = 0; shut(); P.wind(); }); }; $('input', d).oninput = f; f();
 }
 
 /* ───────── 3 입수 중 ───────── */
@@ -281,9 +295,9 @@ P.me = () => {
   const m = C.me, n = m.nick || '별명 없음', li = (k, t, v, s = '') => `<button class="li" data-m="${k}"><span class="f"><b>${t}</b>${s ? `<br><span class="g">${s}</span>` : ''}</span><span class="val">${v} ›</span></button>`;
   $('#view').innerHTML = `<div class="top"><h1>내 정보</h1></div><div class="pad"><section class="card p row"><div style="width:62px;height:62px;border-radius:31px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;flex:none">${esc([...(m.nick || '나')][0])}</div><div class="f"><div class="ell" style="font-size:21px;font-weight:900">${esc(n)}</div><div class="g" style="font-size:14px">${esc([m.sail, m.club].filter(Boolean).join(' · ')) || '세일넘버와 클럽을 넣어 보세요'}</div></div><button class="mini" data-m="edit">고치기</button></section>
 <section class="card">${li('pair', '갤럭시 워치', ls.get('wl_watch', 0) ? '연결됨' : '연결하기')}<div class="li"><span class="f"><b>입수 중에 보여 주기</b><br><span class="g">별명·종목·스팟 이름</span></span>${sw(m.live, 'live', '입수 중에 보여 주기')}</div><div class="li"><span class="f"><b>랭킹에 올리기</b><br><span class="g">거리·시간·최고 속도</span></span>${sw(m.rank, 'rank', '랭킹에 올리기')}</div></section>
-<section class="card">${li('gear', '내 장비', '등록 · 고치기')}${li('unit', '속도 단위', U())}${li('backup', '기록 백업', '파일로 저장', '기록 전부를 압축 파일 하나로')}</section>
+<section class="card">${li('sports', '내 종목', mine().length + '개')}${li('gear', '내 장비', '등록 · 고치기')}${li('unit', '속도 단위', U())}${li('backup', '기록 백업', '파일로 저장', '기록 전부를 압축 파일 하나로')}${li('restore', '백업 불러오기', '파일 고르기', '있던 기록은 그대로 두고 없는 것만 더해요')}</section>
 ${m.login ? `<button class="btn red" data-m="wipe">서버의 내 정보 지우기</button>` : ''}<div class="g" style="text-align:center">내 위치와 이동 경로는 서버로 보내지 않아요<br><a href="https://github.com/parkjunggyu123/krwind-wear/blob/main/docs/privacy.html" style="color:var(--teal2);display:inline-block;padding:8px">개인정보 안내</a> 버전 ${esc(C.version)}</div></div>`;
-  const F = { edit: profile, pair, gear: gearSports, unit: async () => { C.unit = C.unit === 'kmh' ? 'kts' : 'kmh'; await call('unit', { v: C.unit }); P.me(); }, backup: () => R.length ? call('backup') : toast('아직 저장할 기록이 없어요'), wipe: async () => { if (await ask('서버의 내 정보를 지울까요?', '별명과 랭킹에 올린 기록이 모두 지워져요. 연결한 워치에서 올린 것도 지워져요. 폰 안의 기록은 그대로예요.', '모두 지우기', 'red')) { const r = await call('wipe'); if (r.error) toast(r.error); else { C.me = r; ls.set('wl_watch', 0); toast('지웠어요'); } P.me(); } } };
+  const F = { edit: profile, pair, sports: () => mySports(), restore: () => call('restore'), gear: gearSports, unit: async () => { C.unit = C.unit === 'kmh' ? 'kts' : 'kmh'; await call('unit', { v: C.unit }); P.me(); }, backup: () => R.length ? call('backup') : toast('아직 저장할 기록이 없어요'), wipe: async () => { if (await ask('서버의 내 정보를 지울까요?', '별명과 랭킹에 올린 기록이 모두 지워져요. 연결한 워치에서 올린 것도 지워져요. 폰 안의 기록은 그대로예요.', '모두 지우기', 'red')) { const r = await call('wipe'); if (r.error) toast(r.error); else { C.me = r; ls.set('wl_watch', 0); toast('지웠어요'); } P.me(); } } };
   $$('[data-m]').forEach(b => b.onclick = F[b.dataset.m]); if (m.login) refresh();
 };
 async function refresh() { const r = await call('refresh'); if (!r || !r.ok) return; const w = r.devices > 1 ? 1 : 0, ch = w !== ls.get('wl_watch', 0) || r.nick !== C.me.nick; C.me = r; ls.set('wl_watch', w); if (ch && !stack.length && $('#sheet').hidden && (tab === 'me' || tab === 'home')) go(tab); }
@@ -309,12 +323,13 @@ async function pair() {
 /* ───────── 앱이 부르는 것 ───────── */
 window.WL = {
   cb(n, r) { const f = waits.get(n); waits.delete(n); if (f) f(r); }, toast,
-  live(L) { if (!C) return; const was = C.live && (C.live.on || C.live.saving); C.live = L; if (L.on) paintRec(); else if (L.savedId || L.error) { call('seen'); if (recD) { recD = null; stack = []; $('#over').hidden = true; $('#over').replaceChildren(); } reload().then(() => { go('home'); if (L.savedId) { detail(L.savedId); toast('저장했어요!'); } else toast(L.error); }); } else if (L.saving && recD) { $('#r1').textContent = '저장 중'; $('#r2').textContent = ''; } const s = $('.start b'); if (s) s.textContent = L.on ? '기록 중 · 다시 보기' : '기록 시작'; void was; },
+  async restored(n) { await reload(); go(tab); toast(n < 0 ? '윈드로그 백업 파일이 아니에요' : n ? `기록 ${n}개를 불러왔어요` : '새로 더할 기록이 없어요'); },
+  live(L) { if (!C) return; const was = C.live && (C.live.on || C.live.saving); C.live = L; if (L.on) paintRec(); else if (L.savedId || L.error) { call('seen'); if (recD) { recD = null; stack = []; $('#over').hidden = true; $('#over').replaceChildren(); } reload().then(() => { go('home'); if (L.savedId) { detail(L.savedId); toast('저장했어요!'); } else toast(L.error); }); } else if (L.saving && recD) { $('#r1').textContent = '저장 중'; $('#r2').textContent = ''; } const s = $('.start b'); if (s) s.textContent = L.on ? '기록 중 · 다시 보기' : sport(C.lastSport).name + ' 시작'; void was; },
   back() { if (!$('#sheet').hidden) return shut(); if (stack.length) return pop(); if (tab !== 'home') return go('home'); call('exit'); }
 };
 document.addEventListener('click', e => {
   if (e.target.id === 'sheet') return shut(); const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tab) go(D.tab); else if ('back' in D) pop(); else if (D.rec) detail(D.rec); else if ('start' in D) startFlow(); else if ('all' in D) allRecords(); else if ('pair' in D) pair(); else if (D.sw) flip(D.sw);
+  if (D.tab) go(D.tab); else if ('back' in D) pop(); else if (D.rec) detail(D.rec); else if ('start' in D) startFlow(); else if ('all' in D) allRecords(); else if ('pair' in D) pair(); else if (D.sw) flip(D.sw); else if (D.sp) { setSport(D.sp); go(tab); } else if ('mysp' in D) mySports();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && C && !stack.length && (tab === 'live' || tab === 'wind')) go(tab); });
-(async () => { C = await call('init'); await reload(); go('home'); if (C.live.on) recScreen(); else if (C.live.savedId) WL.live(C.live); if (C.me.login) refresh(); })();
+(async () => { C = await call('init'); const k = ls.get('wl_sport'); if (k && C.sports.some(s => s.key === k)) C.lastSport = k; await reload(); go('home'); if (C.live.on) recScreen(); else if (C.live.savedId) WL.live(C.live); if (C.me.login) refresh(); if (!ls.get('wl_sports') && !C.live.on) mySports(true); })();

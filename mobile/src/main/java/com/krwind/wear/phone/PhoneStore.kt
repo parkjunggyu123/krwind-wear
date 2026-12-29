@@ -86,6 +86,41 @@ object PhoneStore {
         }
     }
 
+    private val SAFE = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
+
+    /** 백업 파일에서 지금 없는 기록만 더한다. 더한 개수, 윈드로그 백업이 아니면 -1 */
+    fun restore(context: Context, input: java.io.InputStream): Int {
+        val tmp = File(context.cacheDir, "restore").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        try {
+            java.util.zip.ZipInputStream(input).use { z ->
+                var total = 0L
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    // 파일 이름만 쓴다 (폴더를 벗어나는 이름은 버린다)
+                    if (e.isDirectory || !SAFE.matches(e.name) || !(e.name.endsWith(".gpx") || e.name.endsWith(".json"))) continue
+                    File(tmp, e.name).outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = z.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 2_000_000_000L) throw java.io.IOException("too big")
+                            o.write(buf, 0, n)
+                        }
+                    }
+                }
+            }
+            return SessionStorage.addFrom(context, tmp)
+        } catch (_: Exception) {
+            return -1
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
     // ------------------------------------------------------------------ 그날 예보
 
     /**

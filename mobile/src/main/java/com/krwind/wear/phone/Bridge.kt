@@ -118,6 +118,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "gpx" -> a.shareGpx(o.getString("id"))
         "card" -> a.shareImage(o.getString("png"))
         "backup" -> a.saveBackup()
+        "restore" -> a.openBackup()
         "exit" -> a.runOnUiThread { a.moveTaskToBack(true) }
         else -> null
     }.let { if (it == Unit) true else it }

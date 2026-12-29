@@ -74,6 +74,24 @@ object SessionStorage {
         File(d, "$id.meta.json").delete()
     }
 
+    /** 다른 폴더(백업)의 기록 중 없는 것만 옮겨 온다. 옮긴 개수, 목록이 없으면 -1 */
+    @Synchronized
+    fun addFrom(context: Context, from: File): Int {
+        val old = parseIndex(File(from, INDEX_FILE)) ?: return -1
+        val name = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
+        val d = dir(context)
+        val now = loadIndex(context)
+        val have = now.map { it.id }.toSet()
+        val add = old.filter { it.id !in have && name.matches(it.id) && name.matches(it.gpxFileName) && File(from, it.gpxFileName).exists() }
+        for (s in add) {
+            File(from, s.gpxFileName).copyTo(File(d, s.gpxFileName), overwrite = true)
+            val m = File(from, "${s.id}.meta.json")
+            if (m.exists()) m.copyTo(File(d, m.name), overwrite = true)
+        }
+        if (add.isNotEmpty()) writeIndex(d, (now + add).sortedByDescending { it.startTs }.take(maxIndex))
+        return add.size
+    }
+
     private fun writeIndex(d: File, index: List<SessionSummary>) {
 
         val arr = JSONArray()

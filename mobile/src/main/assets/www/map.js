@@ -27,7 +27,7 @@ class TileMap {
   paint() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.now(); }); }
   now() {
     if (!this.w) return; const g = this.cv.getContext('2d'), T = TILES[this.kind]; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.fillStyle = T.bg; g.fillRect(0, 0, this.w, this.h);
-    const c = this.world(this.c[0], this.c[1], this.z); this.o = [c[0] - this.w / 2, c[1] - this.h / 2];
+    this.o = this.org();
     const tz = Math.max(0, Math.min(T.max, Math.round(this.z + (this.d > 1.5 ? .5 : 0)))), k = 2 ** (this.z - tz), S = 256 * k, N = 2 ** tz; let miss = 0;
     for (const pass of [0, 1]) for (let x = Math.floor(this.o[0] / S); x * S < this.o[0] + this.w; x++) for (let y = Math.max(0, Math.floor(this.o[1] / S)); y * S < this.o[1] + this.h && y < N; y++) {
       const tx = ((x % N) + N) % N, i = this.tile(tz, tx, y), X = x * S - this.o[0], Y = y * S - this.o[1];
@@ -41,7 +41,8 @@ class TileMap {
     i = new Image(); i.onload = () => { i.ok = 1; this.paint(); }; i.onerror = () => { i.bad = 1; }; i.src = TILES[this.kind].url(z, x, y); this.img.set(k, i);
     if (this.img.size > 260) this.img.delete(this.img.keys().next().value); return i;
   }
-  zoomAt(dz, x, y) { const a = this.o, z = Math.max(4, Math.min(18, this.z + dz)), p = this.back(a[0] + x, a[1] + y, this.z); this.z = z; const b = this.world(p[0], p[1], z); this.c = this.back(b[0] - x + this.w / 2, b[1] - y + this.h / 2, z); this.paint(); }
+  org() { const c = this.world(this.c[0], this.c[1], this.z); return [c[0] - this.w / 2, c[1] - this.h / 2]; }
+  zoomAt(dz, x, y) { const a = this.org(), z = Math.max(4, Math.min(18, this.z + dz)), p = this.back(a[0] + x, a[1] + y, this.z); this.z = z; const b = this.world(p[0], p[1], z); this.c = this.back(b[0] - x + this.w / 2, b[1] - y + this.h / 2, z); this.paint(); }
   touch() {
     const e = this.cv; let moved = 0, last = 0; const at = v => { const r = e.getBoundingClientRect(); return [v.clientX - r.left, v.clientY - r.top]; };
     e.onpointerdown = v => { try { e.setPointerCapture(v.pointerId); } catch (_) {} if (!this.pt.size) moved = 0; this.pt.set(v.pointerId, at(v)); };

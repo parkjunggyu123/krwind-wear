@@ -42,7 +42,7 @@ def feed():
         S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{g['v'] * 1.94:.2f}"], capture_output=True); time.sleep(.8)
 threading.Thread(target=feed, daemon=True).start()
 sh('shell', 'svc', 'wifi', 'enable'); sh('shell', 'svc', 'data', 'enable'); sh('logcat', '-c'); time.sleep(15)
-sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); ok('앱이 켜짐', connect()); time.sleep(4); shot('기록'); say('첫 화면:', js("document.querySelector('#view').innerText.slice(0,120)").replace('\n', ' / '))
+sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); ok('앱이 켜짐', connect()); time.sleep(4); shot('기록'); ok('처음에 종목 묻기', js("!!document.querySelector('#sheet [data-ok]')")); js("document.querySelector('#sheet [data-s=Windfoil]').click();document.querySelector('#sheet [data-ok]').click()"); time.sleep(1); shot('기록-종목'); say('첫 화면:', js("document.querySelector('#view').innerText.slice(0,120)").replace('\n', ' / '))
 ok('종목 그림', js("(async()=>(await Promise.all(C.sports.map(s=>new Promise(r=>{const i=new Image();i.onload=()=>r(1);i.onerror=()=>r(0);i.src='/res/drawable/'+s.icon+'.png'})))).every(Boolean))()"))
 ok('입수 중 서버 연결', wait("/입수 중|안 타요/.test(document.querySelector('#lt').textContent)&&!/없어요|확인/.test(document.querySelector('#lt').textContent)", 20), js("document.querySelector('#lt').textContent"))
 js("go('wind')"); ok('실제 예보', wait("!!document.querySelector('[data-d]')", 30), js("document.querySelector('#view').innerText")); ok('물때 그래프', js("/만조/.test(document.querySelector('#wb').innerHTML)")); time.sleep(1); shot('바람')
@@ -61,6 +61,18 @@ js("document.querySelector('#over').scrollTop=620"); time.sleep(1); shot('자세
 q = "open_('live_now').then(L=>!L.some(x=>x.nickname==='%s'))" % name; ok('끝내면 입수 중에서 빠짐', wait(q, 40)); ok('랭킹에 올라감', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>L.some(x=>x.nickname==='%s'))" % name, 20))
 sh('shell', 'am', 'force-stop', PKG); time.sleep(2); sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); connect(); ok('껐다 켜도 기록이 있음', js('R.length') == 1); ok('예보도 남아 있음', js('!!R[0].fc'))
 js("begin('SUP')"); time.sleep(40); sh('shell', 'am', 'crash', PKG); time.sleep(3); sh('logcat', '-b', 'crash', '-c'); sh('shell', 'am', 'force-stop', PKG); sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); connect(); ok('갑자기 꺼진 기록 되살림', wait('R.length===2', 10), js('R.length'))
+
+def click(*words):
+    import re
+    for _ in range(8):
+        sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); x = sh('shell', 'cat', '/sdcard/u.xml')
+        for w in words:
+            m = re.search(r'text="[^"]*' + w + r'[^"]*"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+            if m: a, b, c, d = map(int, m.groups()); sh('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); time.sleep(3); return True
+        time.sleep(1)
+    return False
+n0 = js('R.length'); js("call('backup')"); time.sleep(4); shot('백업창'); ok('백업 저장', click('SAVE', 'Save')); time.sleep(2); old = js('R[0].id'); js(f"call('remove',{{id:'{old}'}}).then(reload)"); time.sleep(2); ok('하나 지움', js('R.length') == n0 - 1)
+js("call('restore')"); time.sleep(4); shot('불러오기창'); ok('백업 고르기', click('windlog-')); time.sleep(3); ok('불러오면 돌아옴', js('R.length') == n0 and js(f"R.some(r=>r.id==='{old}')"), js('R.length')); ok('경로도 돌아옴', (js(f"call('track',{{id:'{old}'}}).then(t=>t.p.length)") or 0) > 5); js("call('restore')"); time.sleep(4); click('windlog-'); ok('두 번 불러와도 안 겹침', js('R.length') == n0)
 i = js('R[0].id'); js(f"call('remove',{{id:'{i}'}})"); js('reload()'); ok('기록 지우기', js('R.length') == 1)
 r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)"); ok('틀린 연결 숫자', '달라요' in (r or ''), r)
 r = js("call('wipe').then(r=>r.error||'ok')"); ok('서버 기록 모두 지움', r == 'ok', r); ok('랭킹에서도 사라짐', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>!L.some(x=>x.nickname==='%s'))" % name, 20))
