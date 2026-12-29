@@ -1,0 +1,225 @@
+package com.krwind.wear.net
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.krwind.wear.BuildConfig
+import com.krwind.wear.data.SessionSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * 윈드로그 공통 서버 (입수 중 · 마일리지 랭킹).
+ *  - 기록 하나에 시작 한 번, 종료 한 번만 보낸다. 기록하는 동안에는 통신하지 않는다(배터리).
+ *  - 보내는 것: 별명 · 세일넘버 · 클럽 · 종목 · 스팟 이름 · 시각 · 거리 · 시간 · 최고 속도.
+ *  - 좌표와 이동 경로는 어디에서도 보내지 않는다. 심박도 보내지 않는다.
+ *  - 공개를 켜지 않은 사람은 서버에 접속하지 않는다.
+ */
+object Cloud {
+    private const val WORK = "windlog-cloud"
+    private const val LIVE_MS = 4L * 60L * 60L * 1000L
+    private const val MAX_KMH = 110.0
+    private val net = Mutex()
+
+    /** 기록 시작. 입수 중을 공개한 사람만 */
+    fun started(context: Context, sessionId: String, sportKey: String, startMs: Long, spot: String?) {
+        val p = CloudPrefs(context)
+        if (!p.shareLive) return
+        val body = JSONObject().put("p_id", p.cloudId(sessionId)).put("p_sport", sportKey).put("p_started", iso(startMs)).putOpt("p_spot", spot)
+        enqueue(context, p, "start_session", body, startMs)
+    }
+
+    /** 기록 종료. 랭킹 공개면 요약을, 아니면 입수 중에서 내리기만 한다 */
+    fun finished(context: Context, s: SessionSummary, endMs: Long, spot: String?) {
+        val p = CloudPrefs(context)
+        if (!p.sharing) return
+        val done = if (p.shareRank) finishBody(p.cloudId(s.id), s, endMs, spot) else null
+        if (done != null) enqueue(context, p, "finish_session", done, s.startTs)
+        else if (p.shareLive) enqueue(context, p, "delete_session", JSONObject().put("p_id", p.cloudId(s.id)), s.startTs)
+    }
+
+    /** 랭킹에 올릴 수 없는 기록(너무 짧음 · 차 이동이 섞임)이면 null */
+    internal fun finishBody(id: String, s: SessionSummary, endMs: Long, spot: String?): JSONObject? {
+        val kmh = s.maxKts * 1.852
+        val minutes = (s.elapsedSec / 60L).toInt()
+        if (s.trimSuggested || kmh > MAX_KMH || minutes < 1 || s.distKm < 0.1) return null
+        val end = maxOf(endMs, s.startTs + s.elapsedSec * 1000L)
+        return JSONObject().put("p_id", id).put("p_sport", s.sportKey).put("p_started", iso(s.startTs)).put("p_ended", iso(end))
+            .put("p_dist_km", String.format(Locale.US, "%.2f", s.distKm).toDouble()).put("p_minutes", minutes)
+            .put("p_max_kmh", String.format(Locale.US, "%.1f", kmh).toDouble()).putOpt("p_spot", spot)
+    }
+
+    fun setShare(context: Context, live: Boolean, rank: Boolean) {
+        val p = CloudPrefs(context)
+        p.setShare(live, rank)
+        if (p.sharing || p.refreshToken.isNotEmpty()) wake(context) else p.shareDirty = false
+    }
+
+    private fun enqueue(context: Context, p: CloudPrefs, fn: String, body: JSONObject, startMs: Long) {
+        p.add(JSONObject().put("key", UUID.randomUUID().toString()).put("fn", fn).put("body", body).put("at", startMs))
+        wake(context)
+    }
+
+    /** 인터넷이 연결되는 대로 보낸다. 앱이 꺼져도 남아 있다 */
+    fun wake(context: Context) {
+        val work = OneTimeWorkRequestBuilder<CloudWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+    }
+
+    /** 밀린 것을 순서대로 보낸다. 다시 시도해야 하면 false */
+    internal suspend fun flush(context: Context): Boolean = withContext(Dispatchers.IO) {
+        net.withLock {
+            val p = CloudPrefs(context)
+            try {
+                if (p.shareDirty) {
+                    val live = p.shareLive
+                    val rank = p.shareRank
+                    val r = rpc(p, "set_sharing", JSONObject().put("p_live", live).put("p_rank", rank))
+                    if (r.retry) return@withLock false
+                    keepProfile(p, r)
+                    // 보내는 사이 또 바꿨으면 한 번 더 보낸다
+                    if (p.shareLive != live || p.shareRank != rank) return@withLock false
+                    p.shareDirty = false
+                }
+                for (q in p.queue()) {
+                    val body = q.getJSONObject("body")
+                    if (!skip(q, p.queue()) && rpc(p, q.getString("fn"), body).retry) return@withLock false
+                    p.remove(q.getString("key"))
+                }
+                true
+            } catch (_: java.io.IOException) {
+                false
+            }
+        }
+    }
+
+    /** 늦게 나가게 된 시작 신호: 이미 끝났거나 4시간이 지났으면 보내지 않는다 */
+    internal fun skip(q: JSONObject, all: List<JSONObject>, now: Long = System.currentTimeMillis()): Boolean {
+        if (q.getString("fn") != "start_session") return false
+        val id = q.getJSONObject("body").getString("p_id")
+        return now - q.getLong("at") > LIVE_MS || all.any { it.getString("fn") != "start_session" && it.getJSONObject("body").optString("p_id") == id }
+    }
+
+    /** 별명·세일넘버·클럽 저장. 잘되면 null, 아니면 화면에 보여 줄 말 */
+    suspend fun saveProfile(context: Context, nickname: String, sailNo: String, club: String): String? = online(context) { p ->
+        // 별명을 아직 안 정했으면 서버가 지어 준 이름을 그대로 쓴다
+        val name = nickname.ifBlank { JSONObject(rpc(p, "my_profile", JSONObject()).text).getString("nickname") }
+        val r = rpc(p, "save_profile", JSONObject().put("p_nickname", name).put("p_sail_no", sailNo).put("p_club", club))
+        if (r.ok) {
+            keepProfile(p, r)
+            null
+        } else when {
+            "nickname_taken" in r.text -> "이미 있는 별명이에요"
+            "bad_nickname" in r.text -> "별명은 12글자까지예요"
+            "bad_sail_no" in r.text -> "세일넘버는 10글자까지예요"
+            else -> "잠시 뒤 다시 해 주세요"
+        }
+    }
+
+    /** 서버에 있는 내 정보와 기록을 모두 지운다 (워치 안의 기록은 그대로) */
+    suspend fun deleteAll(context: Context): String? = online(context) { p ->
+        if (p.refreshToken.isNotEmpty() && !rpc(p, "delete_me", JSONObject()).ok) "잠시 뒤 다시 해 주세요"
+        else {
+            p.forget()
+            null
+        }
+    }
+
+    private suspend fun online(context: Context, f: (CloudPrefs) -> String?): String? = withContext(Dispatchers.IO) {
+        net.withLock {
+            try {
+                f(CloudPrefs(context))
+            } catch (_: Exception) {
+                "인터넷 연결을 확인해 주세요"
+            }
+        }
+    }
+
+    private fun keepProfile(p: CloudPrefs, r: Reply) {
+        if (!r.ok) return
+        val o = JSONObject(r.text)
+        fun v(k: String) = if (o.isNull(k)) "" else o.optString(k)
+        p.setProfile(v("nickname"), v("sail_no"), v("club"))
+    }
+
+    // ------------------------------------------------------------------ 통신
+
+    internal class Reply(val code: Int, val text: String) {
+        val ok get() = code in 200..299
+        /** 서버나 통신이 잠깐 안 되는 경우. 그 밖의 거절은 다시 보내도 같으므로 버린다 */
+        val retry get() = code == 401 || code == 408 || code == 429 || code >= 500
+    }
+
+    private fun rpc(p: CloudPrefs, fn: String, body: JSONObject): Reply {
+        val r = post("/rest/v1/rpc/$fn", body, token(p, false))
+        return if (r.code == 401) post("/rest/v1/rpc/$fn", body, token(p, true)) else r
+    }
+
+    /** 로그인. 처음에는 가입 없이 익명으로 시작한다 */
+    private fun token(p: CloudPrefs, renew: Boolean): String {
+        if (!renew && p.accessToken.isNotEmpty() && System.currentTimeMillis() < p.accessUntilMs) return p.accessToken
+        if (p.refreshToken.isNotEmpty()) {
+            val r = post("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", p.refreshToken), null)
+            if (r.ok) return keep(p, r)
+            if (r.retry && r.code != 401) throw java.io.IOException("login " + r.code)
+        }
+        val r = post("/auth/v1/signup", JSONObject(), null)
+        if (!r.ok) throw java.io.IOException("signup " + r.code)
+        val t = keep(p, r)
+        // 새로 만든 로그인에는 공개 여부가 비어 있으므로 다시 알린다
+        post("/rest/v1/rpc/set_sharing", JSONObject().put("p_live", p.shareLive).put("p_rank", p.shareRank), t)
+        if (p.nickname.isNotEmpty()) {
+            post("/rest/v1/rpc/save_profile", JSONObject().put("p_nickname", p.nickname).put("p_sail_no", p.sailNo).put("p_club", p.club), t)
+        }
+        return t
+    }
+
+    private fun keep(p: CloudPrefs, r: Reply): String {
+        val o = JSONObject(r.text)
+        val t = o.getString("access_token")
+        p.setTokens(t, o.getString("refresh_token"), System.currentTimeMillis() + (o.optLong("expires_in", 3600L) - 120L) * 1000L)
+        return t
+    }
+
+    private fun post(path: String, body: JSONObject, token: String?): Reply {
+        val c = URL(BuildConfig.SERVER_URL + path).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.doOutput = true
+            c.setRequestProperty("apikey", BuildConfig.SERVER_KEY)
+            c.setRequestProperty("Content-Type", "application/json")
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            return Reply(code, (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "")
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun iso(ms: Long): String = Instant.ofEpochMilli(ms).toString()
+}
+
+class CloudWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = if (Cloud.flush(applicationContext)) Result.success() else Result.retry()
+}

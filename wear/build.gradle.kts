@@ -1,9 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
 // 패키지명(com.krwind.wear)과 서명 키는 폰과 똑같아야 해서 루트 build.gradle.kts 에서 정한다.
+// 공통 서버 주소와 공개용 키 (비밀 값이 아니다)
+val server = Properties().apply { rootProject.file("server.properties").inputStream().use { load(it) } }
+
 android {
     namespace = "com.krwind.wear"
     // Google Play 2026-08-31 부터 Wear OS 신규 앱은 targetSdk 35(Android 15) 이상 필수
@@ -12,8 +17,10 @@ android {
     defaultConfig {
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 1000   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
-        versionName = "1.11.0"
+        versionCode = 1001   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
+        versionName = "1.12.0"
+        buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
+        buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -41,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {
@@ -87,6 +95,13 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    // 서버로 보낼 것을 인터넷이 될 때까지 가지고 있다가 보내기
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // 별명 입력 (워치 키보드 · 음성)
+    implementation("androidx.wear:wear-input:1.1.0")
+
+    testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

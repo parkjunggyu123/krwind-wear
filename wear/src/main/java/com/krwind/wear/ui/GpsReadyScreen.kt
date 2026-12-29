@@ -36,6 +36,7 @@ import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Gear
 import com.krwind.wear.data.Sport
 import com.krwind.wear.gps.LocationFeed
+import com.krwind.wear.net.CloudPrefs
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.service.startKrWindRecording
 import com.krwind.wear.util.Format
@@ -72,6 +73,9 @@ fun GpsReadyScreen(
     var ready by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf("") }
     var pendingStart by remember { mutableStateOf(false) }
+
+    // 첫 기록 때 한 번: 입수 중 · 랭킹에 보일지 묻는다 (그동안에도 GPS 는 계속 찾는다)
+    var askPublic by remember { mutableStateOf(false) }
 
     BackHandler { onBack() }
 
@@ -226,7 +230,9 @@ fun GpsReadyScreen(
                     weight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(5.dp))
-                GoButton(ready = ready, modifier = Modifier.weight(1f), onClick = { beginRecordingWithChecks() })
+                GoButton(ready = ready, modifier = Modifier.weight(1f), onClick = {
+                    if (CloudPrefs(context).asked) beginRecordingWithChecks() else askPublic = true
+                })
             }
             // 종목 → (장비) → GO 의 마지막
             val steps = if (hasGear) 3 else 2
@@ -238,6 +244,12 @@ fun GpsReadyScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 5.dp)
             )
+            if (askPublic) {
+                AskPublicScreen(onBack = { askPublic = false }, onDone = {
+                    askPublic = false
+                    beginRecordingWithChecks()
+                })
+            }
         }
     }
 }

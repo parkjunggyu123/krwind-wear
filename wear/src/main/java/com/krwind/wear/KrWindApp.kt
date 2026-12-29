@@ -17,6 +17,7 @@ import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Gear
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.Sports
+import com.krwind.wear.net.Cloud
 import com.krwind.wear.service.RecordingStateHolder
 import com.krwind.wear.ui.GearScreen
 import com.krwind.wear.ui.GpsReadyScreen
@@ -92,6 +93,7 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
     LaunchedEffect(Unit) {
         if (RecordingStateHolder.state.value.recording) return@LaunchedEffect
         val back = withContext(Dispatchers.IO) { SessionStorage.recoverInterrupted(context) } ?: return@LaunchedEffect
+        Cloud.finished(context, back, back.startTs + back.elapsedSec * 1000L, null)
         if (back.maxKts > prefs.getPb(back.sportKey)) prefs.setPb(back.sportKey, back.maxKts)
         if (!RecordingStateHolder.state.value.recording) {
             RecordingStateHolder.update { it.copy(savedMessage = "끊긴 기록을 복구했어요 · " + back.sportName) }

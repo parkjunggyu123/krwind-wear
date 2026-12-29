@@ -43,6 +43,7 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Sports
+import com.krwind.wear.net.CloudPrefs
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.util.Buzz
 import com.krwind.wear.util.Format
@@ -75,6 +76,7 @@ internal val SAMPLE = LiveState(
 private const val VIEW_MAIN = 0
 private const val VIEW_EDIT = 1
 private const val VIEW_MORE = 2
+private const val VIEW_PUBLIC = 3
 
 /**
  * 5) 설정 화면 — 첫 화면이 곧 내 기록 화면의 그림이다.
@@ -115,7 +117,12 @@ fun SettingsScreen(prefs: AppPrefs, onChanged: () -> Unit, onInner: (Boolean) ->
 
         view == VIEW_MORE -> MoreSettings(prefs, rev, ::bump, onBack = { view = VIEW_MAIN })
 
-        else -> MainSettings(prefs, rev, face, slots, listState, ::bump, onEdit = { view = VIEW_EDIT }, onMore = { view = VIEW_MORE }, onBack = onBack)
+        view == VIEW_PUBLIC -> PublicSettings(onBack = {
+            view = VIEW_MAIN
+            bump()
+        })
+
+        else -> MainSettings(prefs, rev, face, slots, listState, ::bump, onEdit = { view = VIEW_EDIT }, onMore = { view = VIEW_MORE }, onPublic = { view = VIEW_PUBLIC }, onBack = onBack)
     }
 }
 
@@ -129,6 +136,7 @@ private fun MainSettings(
     bump: () -> Unit,
     onEdit: () -> Unit,
     onMore: () -> Unit,
+    onPublic: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -188,6 +196,11 @@ private fun MainSettings(
                 prefs.buzzOn = !on
                 bump()
             }
+        }
+        item {
+            val cloud = remember { CloudPrefs(context) }
+            val on = remember(rev) { cloud.sharing }
+            SettingRow("공개 · 별명", if (on) cloud.nickname.ifEmpty { "공개" } else "나만", on = on, onClick = onPublic)
         }
         item { SmallPill("더 보기 ›", onClick = onMore) }
         item { SmallPill("‹ 종목 선택", onClick = onBack) }
@@ -324,7 +337,7 @@ internal fun Arrow(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SettingsList(state: ScalingLazyListState, content: ScalingLazyListScope.() -> Unit) {
+internal fun SettingsList(state: ScalingLazyListState, content: ScalingLazyListScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -379,7 +392,7 @@ private fun MetricPicker(title: String, current: String, onPick: (String) -> Uni
 
 /** 제목과 값만 크게. 꼭 알아야 할 때만 [note] 한 줄. */
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     title: String,
     value: String,
     on: Boolean = true,

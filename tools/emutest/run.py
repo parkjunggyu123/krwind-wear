@@ -48,10 +48,11 @@ def start():
         if top() and any(('종목' in x or '기록' in x or '설정' in x) for x in texts()): return
 def rec(): return 'RecordingForegroundService' in sh('shell', 'dumpsys', 'activity', 'services', PKG)
 # --- 가짜 GPS: 바다 위 임의의 점(실제 기록과 무관)에서 북동쪽으로 약 15노트
-gps = {'on': True, 'v': 7.7}
+gps = {'on': True, 'v': 7.7, 'pos': None}
 def feed():
     lat, lon = 34.0, 128.5; t0 = time.time()
     while gps['on']:
+        if gps['pos']: lat, lon = gps['pos']; gps['pos'] = None
         t = time.time(); d = gps['v'] * (t - t0); t0 = t
         lat += d * .7071 / 111320; lon += d * .7071 / (111320 * math.cos(math.radians(lat)))
         S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{gps['v'] * 1.943844:.2f}"], capture_output=True); time.sleep(.8)
@@ -112,7 +113,9 @@ def begin(sport, tag):
     if any('이대로 시작' in x for x in t): find('이대로 시작')
     elif any('이걸로 시작' in x for x in t): find('이걸로 시작', scroll=0)
     time.sleep(6); shot(tag + '-GO'); t = texts(); ok(tag + ' GPS 화면', 'GO' in t, t)
-    tap(100, 145); time.sleep(4); ok(tag + ' 기록 서비스 시작', rec())
+    tap(100, 145); time.sleep(4)
+    if '나만 보기' in texts(): find('나만 보기', scroll=0); time.sleep(4)
+    ok(tag + ' 기록 서비스 시작', rec())
 def unlock(): hold(100, 90, 1500)
 def finish(tag):
     left(); t = texts(); ok(tag + ' 왼쪽으로 밀면 컨트롤', '종료' in t, t); hold(100, 48, 1600); time.sleep(4)
@@ -182,11 +185,47 @@ def sports():
     for _ in range(14): down()
 def owngear():
     back_home(); begin('윈드포일', '내장비'); time.sleep(8); unlock(); finish('내장비'); right()
+# --- 서버: 시험용 라이더로 실제 서버에 보냈다가 마지막에 모두 지운다
+import urllib.request
+CFG = dict(l.strip().split('=', 1) for l in open('server.properties') if '=' in l and not l.startswith('#'))
+def api(fn, body={}):
+    q = urllib.request.Request(CFG['url'] + '/rest/v1/rpc/' + fn, json.dumps(body).encode(), {'apikey': CFG['publishableKey'], 'Content-Type': 'application/json'})
+    return json.load(urllib.request.urlopen(q, timeout=30))
+def cloud(k):
+    m = re.search(rf'name="{k}"[^>]*?(?:value="([^"]*)"|>([^<]*)<)', sh('shell', f'run-as {PKG} cat shared_prefs/windlog_cloud.xml')); return (m[1] or m[2] or '') if m else ''
+def wait(f, sec=60):
+    t0 = time.time()
+    while time.time() - t0 < sec:
+        v = f()
+        if v: return v
+        time.sleep(3)
+def server():
+    gps['pos'] = (34.9307, 127.7793); back_home()   # 공개된 클럽 앞바다
+    for _ in range(14): down()
+    find('윈드포일'); find('이걸로 시작', scroll=0) or find('이대로 시작', scroll=3); time.sleep(6)
+    ok('묻기 전에는 서버 로그인 없음', not cloud('refresh')); tap(100, 145); t = texts(); shot('공개-묻기'); ok('첫 기록 때 공개 묻기', '보여 주기' in t and '나만 보기' in t and not rec(), t)
+    find('보여 주기', scroll=0); t = texts(); shot('공개-별명'); ok('별명 묻기', '입력하기' in t, t); find('나중에', scroll=0); time.sleep(4); ok('이어서 기록 시작', rec())
+    me = wait(lambda: cloud('nickname')); ok('서버가 지어 준 별명', (me or '').startswith('라이더'), me)
+    mine = lambda fn, b={}: [x for x in api(fn, b) if x['nickname'] == me]
+    v = wait(lambda: mine('live_now'), 100); ok('입수 중에 보임', v and v[0]['spot'] == '광양 풍해인' and v[0]['sport'] == 'Windfoil', v); ok('좌표는 안 보냄', v and not re.search(r'34[.]9|127[.]7', json.dumps(v)))
+    time.sleep(45); unlock(); finish('서버')
+    v = wait(lambda: mine('ranking', {'p_period': 'today'})); ok('랭킹에 올라감', v and v[0]['sessions'] == 1 and float(v[0]['km']) > .1, v); ok('입수 중에서 내려감', not mine('live_now'))
+    if v: ix = sh('shell', 'cat', f'/sdcard/Android/data/{PKG}/files/tracks/index.json'); say('워치 기록 거리', re.findall(r'"distM":\s*([\d.]+)', ix))
+    right(); back_home(); left(); left(); ok('설정에 공개', find('공개 · 별명')); t = texts(); shot('공개-설정'); ok('공개 설정 화면', '입수 중 공개' in t, t)
+    find('클럽'); t = texts(); shot('공개-클럽'); ok('클럽 고르기', find('광양 풍해인', scroll=6)); time.sleep(5); t = texts(); shot('공개-저장'); v = mine('ranking', {'p_period': 'today'}); ok('클럽 저장됨', v and v[0]['club'] == '광양 풍해인', v)
+    # 비행기 모드에서 기록 → 연결되면 한 번에 나감
+    for _ in range(6): down()
+    sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); back_home(); sh('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); time.sleep(5)
+    begin('윈드포일', '인터넷없음'); time.sleep(75); unlock(); finish('인터넷없음'); time.sleep(5); n = cloud('queue').count('finish_session'); ok('인터넷이 없으면 보관', n == 1, n)
+    sh('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); v = wait(lambda: [x for x in mine('ranking', {'p_period': 'today'}) if x['sessions'] == 2], 150); ok('연결되면 보냄', v, v); ok('보관함 비움', cloud('queue').count('finish_session') == 0)
+    # 끄고 지우기
+    right(); back_home(); left(); left(); find('공개 · 별명'); find('랭킹 공개'); ok('끄면 랭킹에서 숨음', wait(lambda: not mine('ranking', {'p_period': 'today'})))
+    find('서버 기록 지우기'); shot('공개-지우기'); find('서버 기록 지우기', scroll=0) or find('한 번 더', scroll=0); time.sleep(6); shot('공개-지움'); ok('서버 로그인도 지움', not cloud('refresh')); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); back_home()
 def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (setup, home, sports, owngear): say('==', f.__name__); step(f)
+for f in (setup, home, sports, server, owngear): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:

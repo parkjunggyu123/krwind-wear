@@ -1,5 +1,8 @@
 package com.krwind.wear.service
 
+import com.krwind.wear.data.Places
+import com.krwind.wear.net.Cloud
+import com.krwind.wear.net.CloudPrefs
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -89,6 +92,13 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private var tickerJob: Job? = null
     @Volatile
     private var recording = false
+
+    /** 처음 잡은 위치에서 찾은 스팟 이름 (목록에 없는 바다면 null) */
+    @Volatile
+    private var firstSpot: String? = null
+
+    @Volatile
+    private var firstFix = false
 
     /** 임시 저장 파일에 이미 쓴 점 개수 */
     @Volatile
@@ -220,6 +230,23 @@ class RecordingForegroundService : Service(), SensorEventListener {
         startTicker()
         startHeartRateIfEnabled()
         startMotionIfPaddle(sp)
+        announceStart(tr.sessionId, sp.key)
+    }
+
+    /** 입수 중 알림은 딱 한 번. 스팟 이름을 알 수 있게 첫 위치를 최대 90초 기다린다 (좌표는 보내지 않는다) */
+    private fun announceStart(id: String, sportKey: String) {
+        val startMs = System.currentTimeMillis()
+        firstSpot = null
+        firstFix = false
+        if (!CloudPrefs(this).sharing) return
+        scope.launch {
+            var waited = 0
+            while (!firstFix && waited < 90 && SessionStorage.activeId == id && recording) {
+                delay(1000L)
+                waited++
+            }
+            if (recording && SessionStorage.activeId == id) Cloud.started(applicationContext, id, sportKey, startMs, firstSpot)
+        }
     }
 
     private fun pauseRecording() {
@@ -262,6 +289,8 @@ class RecordingForegroundService : Service(), SensorEventListener {
 
         val summary = tr.buildSummary().withSessionInfo()
         val points = tr.snapshotPoints()
+        val endMs = System.currentTimeMillis()
+        val spot = firstSpot
         tracker = null
         RecordingStateHolder.set(LiveState(recording = false, sportKey = sp.key, savedMessage = "저장 중…"))
 
@@ -279,6 +308,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
                     saved = false
                 }
             }
+            Cloud.finished(applicationContext, summary, endMs, spot)
             if (saved || !(hasTrack || hasStrokes)) {
                 SessionStorage.clearCheckpoint(applicationContext, summary.id)
             }
@@ -358,6 +388,10 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private fun onFix(location: Location) {
         val tr = tracker ?: return
         if (!recording) return
+        if (!firstFix) {
+            firstSpot = Places.nearest(location.latitude, location.longitude, tr.sportKey)
+            firstFix = true
+        }
         if (!tr.paused) {
             for (b in tr.onLocation(location)) onBuzz(b)
         }
