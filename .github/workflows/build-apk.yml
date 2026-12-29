@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build-debug-apk:
-    name: Build debug APK (Wear OS)
+    name: Build debug APK (Wear OS + phone)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -34,19 +34,40 @@ jobs:
           gradle-version: '8.7'
 
       - name: GPS 필터 회귀 시험
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace --console=plain
+        run: gradle :wear:testDebugUnitTest --no-daemon --stacktrace --console=plain
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace --console=plain
+        run: gradle :wear:assembleDebug :mobile:assembleDebug --no-daemon --stacktrace --console=plain
 
       - name: Show APK output
-        run: ls -la app/build/outputs/apk/debug/
+        run: ls -la wear/build/outputs/apk/debug/ mobile/build/outputs/apk/debug/
+
+      - name: 패키지명은 같고 versionCode 는 안 겹치는지 확인
+        run: |
+          python3 - <<'PY'
+          import json
+          v = {}
+          for m in ('mobile', 'wear'):
+              d = json.load(open(f'{m}/build/outputs/apk/debug/output-metadata.json'))
+              v[m] = (d['applicationId'], d['elements'][0]['versionCode'])
+          print(v)
+          assert v['mobile'][0] == v['wear'][0] == 'com.krwind.wear', '패키지명이 다릅니다'
+          assert 100 <= v['mobile'][1] <= 999 < v['wear'][1], 'versionCode 대역이 어긋났습니다'
+          PY
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: krwind-wear-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: wear/build/outputs/apk/debug/wear-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload phone APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krwind-mobile-debug-apk
+          path: mobile/build/outputs/apk/debug/mobile-debug.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -99,10 +120,18 @@ jobs:
           fi
 
       - name: Build release AAB
-        run: gradle :app:bundleRelease --no-daemon --stacktrace --console=plain
+        run: gradle :wear:bundleRelease :mobile:bundleRelease --no-daemon --stacktrace --console=plain
 
       - name: Show AAB output
-        run: ls -la app/build/outputs/bundle/release/
+        run: ls -la wear/build/outputs/bundle/release/ mobile/build/outputs/bundle/release/
+
+      - name: 폰·워치 서명이 같은지 확인
+        run: |
+          fp() { keytool -printcert -jarfile "$1" 2>/dev/null | grep -m1 'SHA256:' || echo "unsigned"; }
+          W=$(fp wear/build/outputs/bundle/release/wear-release.aab)
+          M=$(fp mobile/build/outputs/bundle/release/mobile-release.aab)
+          if [ "$W" != "$M" ]; then echo "::error::폰과 워치의 서명 키가 다릅니다"; exit 1; fi
+          if [ "$W" = "unsigned" ]; then echo "둘 다 서명 없음 (Secrets 없음)"; else echo "둘 다 같은 키로 서명됨"; fi
 
       - name: Remove keystore before upload (keystore is never uploaded)
         run: rm -f upload-keystore.jks keystore.properties
@@ -111,6 +140,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: krwind-wear-release-aab
-          path: app/build/outputs/bundle/release/*.aab
+          path: wear/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload phone AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krwind-mobile-release-aab
+          path: mobile/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 30

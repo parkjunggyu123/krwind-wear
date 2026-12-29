@@ -21,4 +21,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "KR-WIND"
-include(":app")
+include(":wear")    // 갤럭시 워치
+include(":mobile")  // 폰

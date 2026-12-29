@@ -1,7 +1,7 @@
 # ⌚ 윈드로그(WindLog) — 갤럭시 워치(Wear OS) 앱 설치 방법
 
 > **진짜 Wear OS 앱 프로젝트입니다.** Kotlin + Jetpack Compose(Wear) + 실제 GPS(FusedLocationProviderClient)로 만든
-> **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `app-debug.apk`를 만들어 줍니다.**
+> **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
 > **v1.11.0 (versionCode 21)** — 내 장비 등록: 세일·배(리터와 폭)·프론트윙·백윙 등의 크기를 숫자로 직접 넣고, 기록 전에는 내 장비 중에서만 고름. 종목마다 따로 등록(서핑·카이트·파라윙·다운윈드·펌프·eFoil 도 장비를 고를 수 있음). 등록하지 않으면 예전처럼 목록에서 고름.
@@ -84,7 +84,7 @@
    - (1단계에서 커밋하자마자 자동으로 한 번 실행되기도 합니다. 그 실행이 초록 체크면 바로 다음으로!)
 3. 실행 목록에서 맨 위 항목이 **초록 체크 ✓**가 될 때까지 기다립니다 (3~6분, 첫 빌드는 Gradle·라이브러리 다운로드로 조금 더 걸릴 수 있음).
 4. 실행 항목을 클릭 → 페이지 맨 아래 **Artifacts** → **`krwind-wear-debug-apk`** 클릭해 내려받습니다.
-5. 받은 zip을 풀면 **`app-debug.apk`** 가 나옵니다. 이 파일을 폰으로 옮깁니다.
+5. 받은 zip을 풀면 **`wear-debug.apk`** 가 나옵니다. 이 파일을 폰으로 옮깁니다.
    - 카카오톡 **나와의 채팅**으로 보내기, 구글 드라이브, USB 케이블 등 아무 방법이나 좋습니다.
 
 ### 빌드가 빨간색 ✗ 로 실패하면
@@ -111,7 +111,7 @@
 1. 폰 **Play 스토어**에서 **Wear Installer 2** 설치 (개발자 도구, 무료).
 2. 앱 실행 → **"Confirm with Android"** 토글 **ON** → **"Download APK to phone"** 선택 → **Next**.
 3. **IP 주소 및 포트** 칸에 워치 화면의 `IP:포트` 입력 → **Next**.
-4. 워치 이름이 뜨면 확인 후 **Install APK** → 파일 선택에서 **`app-debug.apk`** 선택.
+4. 워치 이름이 뜨면 확인 후 **Install APK** → 파일 선택에서 **`wear-debug.apk`** 선택.
 5. 워치에 뜨는 **페어링 코드 요청** 창에 6자리 코드 입력 → 설치 시작 (10~30초).
 6. 처음 한 번 워치에 **"USB 디버깅 허용?"** 팝업이 뜨면 **항상 허용 체크 → 허용**.
 7. 워치에서 **앱 목록(홈 화면에서 위로 스와이프)** → **윈드로그** 아이콘(바다색 바탕에 흰 W와 빨간 점)이 보이면 성공!
@@ -119,7 +119,7 @@
 > ⚠️ 무선 디버깅은 워치가 재부팅되거나 Wi-Fi가 바뀌면 꺼집니다. 앱을 다시 설치할 때만 3-1을 다시 켜면 됩니다.
 >
 > 💡 **PC(adb) 대안**: 워치에서 무선 디버깅을 켠 뒤 PC에서
-> `adb pair <IP:포트> <6자리코드>` → `adb connect <IP:포트>` → `adb install -r app-debug.apk`
+> `adb pair <IP:포트> <6자리코드>` → `adb connect <IP:포트>` → `adb install -r wear-debug.apk`
 > 로도 같은 파일을 설치할 수 있습니다.
 
 ---
@@ -216,12 +216,13 @@ krwind-wear/
 ├── README_설치방법.md
 ├── PLAYSTORE_업로드_가이드.md              ← Play 스토어 내부 테스트 배포(.aab · 키스토어 · Secrets)
 ├── keystore.properties.example             ← 로컬 릴리스 서명 예시 (실제 비밀번호 파일은 커밋 금지)
-├── settings.gradle.kts / build.gradle.kts / gradle.properties
+├── settings.gradle.kts / build.gradle.kts / gradle.properties   ← 폰·워치 공통 패키지명 · 서명 · versionCode 대역은 build.gradle.kts
 ├── docs/  privacy.html · index.html       ← 개인정보 처리방침 · GitHub Pages 용
 │        · github-workflow-build-apk.yml   ← Play AAB 잡이 추가된 새 워크플로 (웹 UI에서 교체)
-├── .github/workflows/build-apk.yml        ← GitHub Actions 워크플로 (Gradle 8.7 · JDK 17 → app-debug.apk → Artifact)
-└── app/
-    ├── build.gradle.kts                   ← AGP 8.6.1 · Kotlin 1.9.24 · Compose Compiler 1.5.14 · compileSdk 35 / targetSdk 35 / minSdk 30 · release 서명 설정
+├── .github/workflows/build-apk.yml        ← GitHub Actions 워크플로 (Gradle 8.7 · JDK 17 → wear-debug.apk → Artifact)
+├── mobile/                                ← 폰 앱(빈 틀). versionCode 100~999 · targetSdk 36
+└── wear/                                  ← 워치 앱. versionCode 1000~ · targetSdk 35
+    ├── build.gradle.kts                   ← AGP 8.6.1 · Kotlin 1.9.24 · Compose Compiler 1.5.14 · compileSdk 35 / targetSdk 35 / minSdk 30
     └── src/main/
         ├── AndroidManifest.xml            ← 워치 standalone, 위치·심박·진동·알림·Foreground Service(location)
         ├── res/drawable/
@@ -248,18 +249,18 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | versionCode **21** · versionName **1.11.0** |
+| 앱 버전 | 워치 versionCode **1000** · versionName **1.11.0** / 폰 versionCode **100** · versionName **0.1.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---
 
 ## 자주 묻는 질문
 
-- **설치한 앱이 Play 스토어 앱이 아닌데 괜찮나요?** — 네. `app-debug.apk`는 디버그 서명 테스트 빌드입니다. v1.1.0 부터는 **플레이스토어 내부 테스트**로 설치할 수 있도록 `bundleRelease`(서명된 `.aab`) 설정과 워크플로가 준비되어 있습니다 → [`PLAYSTORE_업로드_가이드.md`](PLAYSTORE_업로드_가이드.md).
+- **설치한 앱이 Play 스토어 앱이 아닌데 괜찮나요?** — 네. `wear-debug.apk`는 디버그 서명 테스트 빌드입니다. v1.1.0 부터는 **플레이스토어 내부 테스트**로 설치할 수 있도록 `bundleRelease`(서명된 `.aab`) 설정과 워크플로가 준비되어 있습니다 → [`PLAYSTORE_업로드_가이드.md`](PLAYSTORE_업로드_가이드.md).
 - **Actions 탭에 워크플로가 안 보여요** — `.github/workflows/build-apk.yml`이 저장소에 올라갔는지 확인하세요. Fork한 저장소라면 Actions 탭의 "I understand my workflows, go ahead and enable them" 버튼을 누르면 됩니다.
-- **`gradlew` 파일이 없는데요?** — 의도된 것입니다. 워크플로가 `gradle/actions/setup-gradle`로 **Gradle 8.7을 자동 설치**한 뒤 `gradle :app:assembleDebug`를 실행하므로 `gradlew`/`gradle-wrapper.jar`가 필요 없습니다.
+- **`gradlew` 파일이 없는데요?** — 의도된 것입니다. 워크플로가 `gradle/actions/setup-gradle`로 **Gradle 8.7을 자동 설치**한 뒤 `gradle :wear:assembleDebug`를 실행하므로 `gradlew`/`gradle-wrapper.jar`가 필요 없습니다.
 - **워치에서 "위치 권한" 팝업이 안 떠요** — 워치 **설정 → 앱 → 권한 → 윈드로그 → 위치**에서 직접 허용하세요.
 - **심박이 0으로 표시돼요** — 설정에서 **심박 센서**를 켜고 신체 센서 권한을 허용해야 합니다 (기본 OFF — 배터리 절약).
 - **기록이 중간에 끊기지 않나요?** — 화면이 꺼지거나 워터락(화면 잠금) 상태여도 Foreground Service가 GPS 업데이트를 계속 받습니다. 워치를 완전히 끄거나 앱 알림의 "종료"를 누를 때만 멈춥니다.
 - **갤럭시 워치 8 / 울트라도 되나요?** — Wear OS 3.0 이상이면 기종과 관계없이 동일하게 설치·동작합니다.
-- **Wear Installer 2가 Play 스토어에서 안 보여요** — 개발자 도구라 지역/계정에 따라 검색이 안 될 수 있습니다. 그때는 PC에서 `adb pair` / `adb connect` / `adb install -r app-debug.apk`로 설치하세요.
+- **Wear Installer 2가 Play 스토어에서 안 보여요** — 개발자 도구라 지역/계정에 따라 검색이 안 될 수 있습니다. 그때는 PC에서 `adb pair` / `adb connect` / `adb install -r wear-debug.apk`로 설치하세요.

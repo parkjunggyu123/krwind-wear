@@ -14,7 +14,7 @@
 
 ---
 
-## 0. 이번 버전(v1.11.0, versionCode 21)에 들어간 것
+## 0. 이번 버전(v1.11.0, versionCode 1000)에 들어간 것
 
 - **v1.11.0**: 내 장비를 크기(배는 폭까지)를 직접 넣어 등록하고, 기록 전에는 내 장비에서만 고름.
 - **v1.10.0**: 처음 설치하면 종목·기록 화면·꼭 필요한 설정을 고르는 화면이 한 번 나옴.
@@ -46,6 +46,22 @@
 - 파도는 GPS 속도가 **최고 속도의 42% 이상(최소 7.5 km/h)**, 하한 78% 히스테리시스, **5초 · 25m 미만 제외**.
 - 기록 화면: 패들 종목은 **패들 페이지**(페이스 · spm · 평균/이동/최고 페이스 · 평균 spm · 총 스트로크 · 스트로크당 거리)가 첫 화면으로, 서핑 종목은 **서핑 페이지**가 첫 화면으로 끼워진다. 스와이프로 기존 클래식 · 초대형 · 프로 · 베스트 · 컨트롤 페이지를 그대로 쓸 수 있다.
 - 종료하면 **활동 기록** 맨 위에 종료 요약 카드가 뜬다(패들/서핑 값 포함). 저장 파일 `index.json` · GPX 메타데이터에도 같은 값이 남는다.
+
+### 폰 + 워치를 앱 1개로 올리는 규칙
+
+| | 폰 `:mobile` | 워치 `:wear` |
+|---|---|---|
+| 패키지명 | `com.krwind.wear` | `com.krwind.wear` (같음) |
+| 서명 키 | 같은 업로드 키 | 같은 업로드 키 |
+| versionCode | **100 ~ 999** (지금 100) | **1000 ~** (지금 1000) |
+| targetSdk | 36 | 35 |
+| 올리는 파일 | `mobile-release.aab` | `wear-release.aab` |
+| 올리는 트랙 | 일반(폰) 트랙 | Wear OS 전용 트랙 |
+
+- 올릴 때마다 그쪽 `build.gradle.kts` 의 versionCode 만 +1. 폰과 워치는 따로 올려도 된다.
+- 패키지명·서명·대역은 루트 `build.gradle.kts` 한 곳에서 정하고, 벗어나면 빌드가 멈춘다.
+- 워치 versionCode 는 21 → 1000 으로 건너뛰었다. 한 번 1000 을 깔거나 올리면 더 작은 번호로는 업데이트할 수 없다.
+- ⚠️ `:mobile` 은 아직 빈 틀(안내 문구 한 줄)이다. 실제 화면을 넣기 전에는 `mobile-release.aab` 를 올리지 않는다.
 
 ---
 
@@ -99,11 +115,11 @@ GitHub 웹에서 파일을 열고 연필(Edit) 아이콘 → 아래 내용으로
 
 1. 저장소 **Actions** 탭 → 왼쪽 **Build KR-WIND Wear (APK + Play AAB)** → **Run workflow** → 초록색 **Run workflow**.
 2. `build-release-aab` 잡이 초록 체크 ✓ 가 되면 실행 항목 맨 아래 **Artifacts** → **`krwind-wear-release-aab`** 다운로드.
-3. zip 을 풀면 **`app-release.aab`** (서명된 릴리스 번들) — 이 파일이 Play Console 에 올릴 파일입니다.
+3. zip 을 풀면 **`wear-release.aab`** (서명된 릴리스 번들) — 이 파일이 Play Console 에 올릴 파일입니다.
    - Secrets 가 없으면 경고와 함께 **서명 없는** AAB 가 나옵니다(Play 업로드 불가, 빌드 확인용).
 
 > 로컬 PC 빌드는 선택: 프로젝트 루트에 `keystore.properties`(예시: `keystore.properties.example`)와 `upload-keystore.jks` 를 두고
-> `gradle :app:bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`.
+> `gradle :wear:bundleRelease` → `wear/build/outputs/bundle/release/wear-release.aab`.
 
 ---
 
@@ -145,7 +161,7 @@ GitHub 웹에서 파일을 열고 연필(Edit) 아이콘 → 아래 내용으로
 
 1. **테스트 및 출시 → 테스트 → 내부 테스트**.
 2. 트랙 설정에서 **테스터 이메일 목록** 작성(최대 100명) — 정규 님의 **워치·폰에 로그인된 구글 계정 이메일**을 반드시 포함.
-3. **새 버전 만들기 → 업로드** → 3에서 받은 `app-release.aab` 선택 → 출시 노트(예: "SUP·서핑 지표 추가") → **다음 → 저장 → 내부 테스트 출시 시작**.
+3. **새 버전 만들기 → 업로드** → 3에서 받은 `wear-release.aab` 선택 → 출시 노트(예: "SUP·서핑 지표 추가") → **다음 → 저장 → 내부 테스트 출시 시작**.
    - 형식 드롭다운이 보이면 **Wear OS** 를 고릅니다.
 4. **테스터 초대 링크 복사**(`https://play.google.com/apps/testing/com.krwind.wear` 형태).
 

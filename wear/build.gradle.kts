@@ -1,51 +1,22 @@
-import java.io.File
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-// ---------------------------------------------------------------------------
-// 릴리스 서명 (Play 스토어 업로드용 .aab)
-//  - keystore.properties 는 저장소에 커밋하지 않는다(.gitignore).
-//  - 로컬 빌드: 프로젝트 루트에 keystore.properties + upload-keystore.jks 를 둔다.
-//  - GitHub Actions: KEYSTORE_BASE64 등 Secrets 로 워크플로가 두 파일을 만든다.
-//  - 둘 다 없으면 서명 없는 AAB 로 빌드된다 (빌드 검증용 · Play 업로드 불가).
-// ---------------------------------------------------------------------------
-val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = Properties().apply {
-    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
-}
-val releaseKeystore: File? = keystoreProps.getProperty("storeFile")
-    ?.let { rootProject.file(it) }
-    ?.takeIf { it.exists() }
-
+// 패키지명(com.krwind.wear)과 서명 키는 폰과 똑같아야 해서 루트 build.gradle.kts 에서 정한다.
 android {
     namespace = "com.krwind.wear"
     // Google Play 2026-08-31 부터 Wear OS 신규 앱은 targetSdk 35(Android 15) 이상 필수
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.krwind.wear"
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 21
+        versionCode = 1000   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
         versionName = "1.11.0"
 
         vectorDrawables {
             useSupportLibrary = true
-        }
-    }
-
-    signingConfigs {
-        if (releaseKeystore != null) {
-            create("release") {
-                storeFile = releaseKeystore
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
-            }
         }
     }
 
@@ -56,9 +27,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            if (releaseKeystore != null) {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
     }
 

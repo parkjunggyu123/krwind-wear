@@ -4,7 +4,8 @@
 /.idea/
 .DS_Store
 /build/
-/app/build/
+/wear/build/
+/mobile/build/
 /captures/
 .externalNativeBuild/
 .cxx/
