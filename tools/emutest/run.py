@@ -64,7 +64,7 @@ def step(f):
     except Exception as e: say('실패!', f.__name__, repr(e)[:200])
     say('  걸린 시간', round(time.time() - t0)); c = crashes()
     if c or (not alive()): say('실패! 앱이 꺼짐:', f.__name__, c[:3000]); shot('crash-' + f.__name__); sh('logcat', '-b', 'crash', '-c'); start()
-sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); sh('shell', 'svc', 'power', 'stayon', 'true')
+sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); sh('shell', 'svc', 'power', 'stayon', 'true'); sh('shell', 'svc', 'wifi', 'enable'); sh('shell', 'svc', 'data', 'enable')
 say('어두운 화면 설정', sh('shell', 'settings', 'get', 'global', 'ambient_enabled').strip()); sh('logcat', '-c'); sh('logcat', '-b', 'crash', '-c')
 for _ in range(60):
     if sh('shell', 'getprop', 'sys.boot_completed').strip() == '1' and 'Starting' not in ' '.join(texts()): break
@@ -202,6 +202,8 @@ def wait(f, sec=60):
 def server():
     gps['pos'] = (34.9307, 127.7793); back_home()   # 공개된 클럽 앞바다
     for _ in range(14): down()
+    net = lambda: 'NetworkAgentInfo{' in sh('shell', 'dumpsys', 'connectivity')
+    if not wait(net, 60): say('건너뜀: 이 가상 워치에는 인터넷이 없음', sh('shell', 'dumpsys wifi | head -3')[:300], sh('shell', 'cmd wifi status')[:300]); return
     find('윈드포일'); find('이걸로 시작', scroll=0) or find('이대로 시작', scroll=3); time.sleep(6)
     ok('묻기 전에는 서버 로그인 없음', not cloud('refresh')); tap(100, 145); t = texts(); shot('공개-묻기'); ok('첫 기록 때 공개 묻기', '보여 주기' in t and '나만 보기' in t and not rec(), t)
     find('보여 주기', scroll=0); t = texts(); shot('공개-별명'); ok('별명 묻기', '입력하기' in t, t); find('나중에', scroll=0); time.sleep(4); ok('이어서 기록 시작', rec())
@@ -234,7 +236,7 @@ try:
         say('기록', s.get('sportKey'), '시간', s.get('elapsedSec'), '거리', round(s.get('distM', 0)), '최고kts', round(s.get('maxKts', 0), 1), '평균', round(s.get('avgKts', 0), 1), s.get('gear'), s.get('battery'))
 except Exception as e: say('index', repr(e))
 say('== 마구 누르기'); start(); r = sh('shell', 'monkey -p ' + PKG + ' --throttle 60 --pct-syskeys 0 --pct-majornav 0 -s 7 --ignore-native-crashes 1500 2>&1', t=500)
-ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), ' / '.join(l.strip() for l in r.splitlines() if re.search('abort|CRASH|ANR|finished|Exception|not responding|injected', l, re.I))[:900] + crashes()[:3000])
+ok('3000번 마구 눌러도 안 꺼짐', 'Monkey finished' in r and not crashes(), ' / '.join(l.strip() for l in r.splitlines() if re.search('abort|CRASH:|ANR|finished|Exception|not responding|injected|Error|denied', l))[-900:] + crashes()[:3000])
 open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if PKG in l or 'AndroidRuntime' in l or 'ANR' in l)[-200000:])
 say('실패 수', sum('실패!' in x for x in LOG))
 import base64, glob, io
