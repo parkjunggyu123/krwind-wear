@@ -127,6 +127,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             PhoneStore.setForecastModels(a, List(a1.length()) { a1.getString(it) }, o.getString("name"))
         }
         "unit" -> prefs.unit = o.getString("v")
+        "buzz" -> prefs.buzzOn = o.getBoolean("on")
         "gpx" -> a.shareGpx(o.getString("id"))
         "card" -> a.shareImage(o.getString("png"))
         "backup" -> a.saveBackup()
@@ -155,7 +156,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("mlat", p.lat).put("mlon", p.lon).put("sports", p.sports).put("country", p.country).put("region", p.region)
         )
         return JSONObject().put("version", BuildConfig.VERSION_NAME).put("sports", sports).put("places", places).put("clubs", JSONArray(Places.clubs))
-            .put("unit", prefs.unit).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value)
+            .put("unit", prefs.unit).put("buzz", prefs.buzzOn).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value)
     }
 
     private fun gearOf(sport: String): JSONObject {

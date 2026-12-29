@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.5.5 (versionCode 109)** — 폰 기록을 워치만큼 자세히: 기록 중 화면 세 장(기본 · 구간 최고 · 전체), 꾹 눌러 숫자 고르기, 새 최고 속도 진동, 결과에 5초 최고 · 페이스 · 배터리 · 이전 최고, 빈 값도 칸을 보여 줌. (젓기 수와 심박은 손목에 차는 워치만 잼)
+>
 > **폰 v0.5.4 (versionCode 108)** — 뚝섬 하위 클럽 23곳: 내 정보에서 소속으로 고르고 클럽 대항에서 각각 한 팀으로 겨룸. 지도·찾기에는 뚝섬 하나만 나옴.
 >
 > **폰 v0.5.3 (versionCode 107)** — 입수 중 버튼을 지금 타는 종목별로, 예보 간격·24시간 보기 버튼을 예보 고르기 바로 밑으로.
@@ -269,7 +271,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1003** · versionName **1.13.1** / 폰 versionCode **108** · versionName **0.5.4** |
+| 앱 버전 | 워치 versionCode **1003** · versionName **1.13.1** / 폰 versionCode **109** · versionName **0.5.5** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

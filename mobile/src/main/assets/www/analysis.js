@@ -165,7 +165,7 @@ function bestSpeeds(pts) {
   for (let i = 1; i < n; i++) { cum[i] = cum[i - 1] + segM(pts[i - 1], pts[i]); seg[i] = seg[i - 1] + (pts[i].brk || pts[i].t - pts[i - 1].t > 30 ? 1 : 0); }
   const time = sec => { let b = null; for (let i = 0, j = 0; j < n; j++) { while (i < j && (seg[i] !== seg[j] && sec < 600 || pts[j].t - pts[i + 1].t >= sec)) i++; const dt = pts[j].t - pts[i].t; if (dt >= sec && dt < sec * 1.5 + 2) b = Math.max(b || 0, (cum[j] - cum[i]) / dt * KTS_FROM_MS); } return b; };
   const dist = m => { let b = null; for (let i = 0, j = 0; j < n; j++) { while (i < j && (seg[i] !== seg[j] || cum[j] - cum[i + 1] >= m)) i++; if (cum[j] - cum[i] >= m && pts[j].t > pts[i].t) b = Math.max(b || 0, (cum[j] - cum[i]) / (pts[j].t - pts[i].t) * KTS_FROM_MS); } return b; };
-  return { best2sKts: time(2), best10sKts: time(10), best20sKts: time(20), best100mKts: dist(100), best500mKts: dist(500), best1hKts: time(3600) };
+  return { best2sKts: time(2), best5sKts: time(5), best10sKts: time(10), best20sKts: time(20), best100mKts: dist(100), best500mKts: dist(500), best1hKts: time(3600) };
 }
 
 /* 차로 이동한 구간 찾기: 시속 60km 이상이 20초 넘게 이어진 곳. 앞쪽이면 앞을, 뒤쪽이면 뒤를 자르자고 권한다 */

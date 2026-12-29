@@ -9,17 +9,23 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.krwind.wear.MainActivity
 import com.krwind.wear.R
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.BatteryUse
 import com.krwind.wear.data.Places
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.SessionSummary
 import com.krwind.wear.data.Sports
+import com.krwind.wear.gps.BuzzEvent
 import com.krwind.wear.gps.LiveSessionTracker
 import com.krwind.wear.gps.LocationFeed
 import com.krwind.wear.net.Cloud
@@ -51,6 +57,11 @@ class PhoneRecordingService : Service() {
     @Volatile private var first: Location? = null
     @Volatile private var saved = 0
     private var startMs = 0L
+    private val batteryLog = java.util.Collections.synchronizedList(ArrayList<Pair<Long, Int>>())
+    private var batteryStartMs = 0L
+    @Volatile private var batteryCharged = false
+    @Volatile private var buzz: BuzzEvent? = null
+    @Volatile private var buzzSeq = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -92,6 +103,12 @@ class PhoneRecordingService : Service() {
         first = null
         saved = 0
         prefs.lastSport = sp.key
+        batteryLog.clear()
+        batteryStartMs = SystemClock.elapsedRealtime()
+        batteryCharged = false
+        sampleBattery()
+        buzz = null
+        buzzSeq = 0L
         SessionStorage.activeId = tr.sessionId
         tracker = tr
         wakeLock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WindLog:recording")?.apply {
@@ -110,7 +127,10 @@ class PhoneRecordingService : Service() {
                 if (tracker !== tr) break
                 push()
                 if (++n % 5 == 0) getSystemService(NotificationManager::class.java)?.notify(NOTIF, notification(sp.koreanName, line(tr)))
-                if (n % 30 == 0) checkpoint(tr)
+                if (n % 30 == 0) {
+                    sampleBattery()
+                    checkpoint(tr)
+                }
             }
         }
         // 첫 위치를 기다렸다가: 스팟 이름을 찾고, 입수 중을 한 번 알리고, 그날 예보를 저장한다
@@ -133,10 +153,41 @@ class PhoneRecordingService : Service() {
             spot = Places.nearest(l.latitude, l.longitude, tr.sportKey)
             first = l
         }
-        if (!tr.paused) tr.onLocation(l)
+        if (!tr.paused) tr.onLocation(l).forEach(::onBuzz)
     }
 
-    private fun SessionSummary.withGear() = copy(gear = this@PhoneRecordingService.gear)
+    /** 워치처럼 새 최고 속도를 진동과 글자로 알린다 */
+    private fun onBuzz(b: BuzzEvent) {
+        buzz = b
+        buzzSeq = SystemClock.elapsedRealtime()
+        if (!prefs.buzzOn) return
+        try {
+            @Suppress("DEPRECATION")
+            val v = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            val on = prefs.buzzDurationMs.toLong()
+            val times = LongArray(prefs.buzzCount * 2) { if (it == 0) 0L else if (it % 2 == 0) 160L else on }
+            v.vibrate(VibrationEffect.createWaveform(times, -1))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun sampleBattery() {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+        val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (pct !in 1..100) return
+        if (bm.isCharging) batteryCharged = true
+        val sec = (SystemClock.elapsedRealtime() - batteryStartMs) / 1000L
+        synchronized(batteryLog) { if (batteryLog.isEmpty() || batteryLog.last().second != pct) batteryLog.add(sec to pct) }
+    }
+
+    /** 요약에 장비와 배터리를 붙인다 */
+    private fun SessionSummary.withGear(): SessionSummary {
+        val log = synchronized(batteryLog) { batteryLog.toList() }
+        val use = if (log.isEmpty()) null else BatteryUse(
+            log.first().second, log.last().second, (SystemClock.elapsedRealtime() - batteryStartMs) / 1000L, batteryCharged, false, log
+        )
+        return copy(gear = this@PhoneRecordingService.gear, battery = use)
+    }
 
     private fun checkpoint(tr: LiveSessionTracker) {
         val fresh = tr.pointsSince(saved)
@@ -157,6 +208,7 @@ class PhoneRecordingService : Service() {
                 tr.finish()
             } catch (_: Exception) {
             }
+            sampleBattery()
             val s = tr.buildSummary().withGear()
             val points = tr.snapshotPoints()
             var done = JSONObject()
@@ -207,11 +259,21 @@ class PhoneRecordingService : Service() {
     private fun push() {
         val tr = tracker ?: return
         val s = tr.snapshot()
+        val b = s.best
+        val z = buzz
         live.value = JSONObject().put("on", true).put("paused", tr.paused).put("sport", tr.sportKey).put("kts", s.speedKts.toDouble())
             .put("max", s.maxKts.toDouble()).put("avg", s.avgKts.toDouble()).put("m", s.distM).put("sec", s.elapsedSec)
             .put("foil", s.foilPct).put("lost", s.gpsLost).put("fix", first != null).put("acc", s.gpsAccM.toDouble())
             .put("waves", s.waves).put("pace", s.paceSecPerKm?.toDouble() ?: 0.0).put("spot", spot ?: "").put("pb", tr.pbAtStartKts.toDouble())
+            .put("hdg", num(s.headingDeg)).put("apace", num(s.avgPaceSecPerKm)).put("mpace", num(s.movingPaceSecPerKm)).put("bpace", num(s.bestPaceSecPerKm))
+            .put("lwave", s.longestWaveM).put("surf", s.surfSec).put("wave", s.inWave)
+            .put("b2", num(b.best2sKts)).put("b5", num(b.best5sKts)).put("b10", num(b.best10sKts)).put("b20", num(b.best20sKts))
+            .put("b100", num(b.best100mKts)).put("b500", num(b.best500mKts)).put("batt", synchronized(batteryLog) { batteryLog.lastOrNull()?.second } ?: 0)
+            .put("bz", buzzSeq).put("bzPb", z?.isPb ?: false).put("bzKts", (z?.kts ?: 0f).toDouble())
     }
+
+    /** 아직 없는 값은 넣지 않는다 (put 에 null 을 주면 그 항목이 빠진다) */
+    private fun num(v: Float?): Double? = v?.takeIf { it.isFinite() }?.toDouble()
 
     private fun line(tr: LiveSessionTracker): String {
         val s = tr.snapshot()
