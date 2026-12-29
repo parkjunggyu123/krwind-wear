@@ -41,7 +41,7 @@ def feed():
         t = time.time(); d = g['v'] * (t - t0); t0 = t; lat -= d * .5 / 111320; lon += d * .866 / 91000
         S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{g['v'] * 1.94:.2f}"], capture_output=True); time.sleep(.8)
 threading.Thread(target=feed, daemon=True).start()
-sh('shell', 'svc', 'wifi', 'enable'); sh('shell', 'svc', 'data', 'enable'); sh('logcat', '-c'); time.sleep(15)
+sh('shell', 'svc', 'wifi', 'enable'); sh('shell', 'svc', 'data', 'enable'); sh('logcat', '-c'); sh('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(15)
 sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); ok('앱이 켜짐', connect()); time.sleep(4); shot('기록'); ok('처음에 종목 묻기', js("!!document.querySelector('#sheet [data-ok]')")); js("document.querySelector('#sheet [data-s=Windfoil]').click();document.querySelector('#sheet [data-ok]').click()"); time.sleep(1); shot('기록-종목'); say('첫 화면:', js("document.querySelector('#view').innerText.slice(0,120)").replace('\n', ' / '))
 ok('종목 그림', js("(async()=>(await Promise.all(C.sports.map(s=>new Promise(r=>{const i=new Image();i.onload=()=>r(1);i.onerror=()=>r(0);i.src='/res/drawable/'+s.icon+'.png'})))).every(Boolean))()"))
 ok('입수 중 서버 연결', wait("/입수 중|안 타요/.test(document.querySelector('#lt').textContent)&&!/없어요|확인/.test(document.querySelector('#lt').textContent)", 20), js("document.querySelector('#lt').textContent"))
@@ -65,6 +65,8 @@ js("begin('SUP')"); time.sleep(40); sh('shell', 'am', 'crash', PKG); time.sleep(
 def click(*words):
     import re
     for _ in range(8):
+        # 가상 폰 자체의 '응답 없음' 창이 버튼을 가리면 닫는다
+        sh('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
         sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); x = sh('shell', 'cat', '/sdcard/u.xml')
         for w in words:
             m = re.search(r'text="[^"]*' + w + r'[^"]*"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
@@ -77,6 +79,7 @@ i = js('R[0].id'); js(f"call('remove',{{id:'{i}'}})"); js('reload()'); ok('기�
 r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)"); ok('틀린 연결 숫자', '달라요' in (r or ''), r)
 r = js("call('wipe').then(r=>r.error||'ok')"); ok('서버 기록 모두 지움', r == 'ok', r); ok('랭킹에서도 사라짐', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>!L.some(x=>x.nickname==='%s'))" % name, 20))
 sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '-s', '7', '1200', t=180); time.sleep(3); c = sh('logcat', '-d', '-b', 'crash'); ok('마구 눌러도 안 꺼짐', PKG not in c, c[:2500]); shot('마구누른뒤')
+connect(); ok('마구 누른 뒤 서버 흔적 지움', js("call('wipe').then(r=>r.error||'ok')") == 'ok')
 g['on'] = False; open('out/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if 'WindLog' in l or 'chromium' in l or 'AndroidRuntime' in l)[-20000:]); say('실패', len(bad), bad)
 import base64, glob, io
 from PIL import Image

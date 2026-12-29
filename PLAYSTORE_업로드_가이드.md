@@ -54,7 +54,7 @@
 |---|---|---|
 | 패키지명 | `com.krwind.wear` | `com.krwind.wear` (같음) |
 | 서명 키 | 같은 업로드 키 | 같은 업로드 키 |
-| versionCode | **100 ~ 999** (지금 100) | **1000 ~** (지금 1001) |
+| versionCode | **100 ~ 999** (지금 102) | **1000 ~** (지금 1002) |
 | targetSdk | 36 | 35 |
 | 올리는 파일 | `mobile-release.aab` | `wear-release.aab` |
 | 올리는 트랙 | 일반(폰) 트랙 | Wear OS 전용 트랙 |
