@@ -24,14 +24,14 @@ data class BatteryUse(
     /** "배터리 92% → 78%" */
     fun line(): String = "배터리 " + startPct + "% → " + endPct + "%"
 
-    /** "시간당 약 10% · 손목 들 때만" */
-    fun detail(): String {
+    /** "시간당 약 10% · 손목 들 때만". 폰에는 손목 설정이 없어서 watch = false 면 뒷부분을 뺀다 */
+    fun detail(watch: Boolean = true): String {
         val r = perHour
-        val screen = if (alwaysOn) "화면 항상 켬" else "손목 들 때만"
+        val screen = if (!watch) "" else if (alwaysOn) " · 화면 항상 켬" else " · 손목 들 때만"
         return when {
             charged -> "중간에 충전함"
             r == null -> "10분 넘게 기록하면 시간당 계산"
-            else -> "시간당 약 " + Math.round(r) + "% · " + screen
+            else -> "시간당 약 " + Math.round(r) + "%" + screen
         }
     }
 

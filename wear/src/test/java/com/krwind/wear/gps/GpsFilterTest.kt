@@ -128,7 +128,7 @@ class GpsFilterTest {
         val best = RollingBest()
         val p = tr.end()
         p.forEach { best.add(it) }
-        val top = p.maxOf { it.rawKts }
+        val top = p.maxOf { it.speedKts }
         assertTrue(best.result().best2sKts!! <= top && best.result().best100mKts!! <= top)
     }
 

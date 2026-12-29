@@ -287,7 +287,7 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
                 size = 13.sp,
                 weight = FontWeight.Bold
             )
-            val b = summary.best
+            val b = summary.best.upTo(summary.maxKts)
             HText(
                 "2초 " + Format.speedTextOrDash(b.best2sKts, unit) +
                     " · 5초 " + Format.speedTextOrDash(b.best5sKts, unit) +
@@ -372,7 +372,7 @@ private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean,
             val gearText = Gear.shortText(summary.gear)
             if (gearText.isNotEmpty()) HText(gearText, color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
             BatteryLines(summary)
-            val b = summary.best
+            val b = summary.best.upTo(summary.maxKts)
             HText(
                 "포일링 " + summary.foilPct + "% · " + summary.pointCount + "포인트 · 이전 최고 " +
                     Format.speedText(summary.pbAtStartKts, unit) + " " + Format.unitLabel(unit),

@@ -12,7 +12,8 @@ class RollingBest {
     private var t = LongArray(1024)
     private var cum = DoubleArray(1024)
     private var n = 0
-    private var maxRaw = 0f
+    /** 화면에 '최고 속도'로 나오는 값과 같은 속도(다듬은 속도)의 최고 */
+    private var maxShown = 0f
 
     private class Win(val size: Double) {
         var i = 0
@@ -38,7 +39,7 @@ class RollingBest {
         t[n] = p.tMs
         cum[n] = if (n == 0) 0.0 else cum[n - 1] + p.distM
         n++
-        maxRaw = max(maxRaw, p.rawKts)
+        maxShown = max(maxShown, p.speedKts)
         if (n < 2) return
         val dur = sec(n - 1)
 
@@ -89,8 +90,8 @@ class RollingBest {
         if (b == null || kts > b) w.best = kts
     }
 
-    /** 구간 평균이 순간 최고보다 빠를 수는 없다 (거리를 더할 때 생기는 몇 % 오차를 막는다) */
-    private fun cap(w: Win): Float? = w.best?.coerceAtMost(maxRaw)
+    /** 구간 평균이 화면의 최고 속도보다 빠를 수는 없다. 다듬기 전 속도로 막으면 최고 96.6 인데 2초 97.8 처럼 보인다 (2026-12-30 기록) */
+    private fun cap(w: Win): Float? = w.best?.coerceAtMost(maxShown)
 
     fun result(): BestSpeeds = BestSpeeds(
         best2sKts = cap(timeWins[0]),

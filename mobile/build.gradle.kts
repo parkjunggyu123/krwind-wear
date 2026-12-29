@@ -17,8 +17,8 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 36       // Play 2026-08-31 부터 폰 앱은 36 이상 필수 (워치는 35)
-        versionCode = 112    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
-        versionName = "0.5.8"
+        versionCode = 113    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
+        versionName = "0.5.9"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
     }

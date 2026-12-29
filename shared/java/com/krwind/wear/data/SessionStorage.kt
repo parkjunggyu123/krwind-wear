@@ -243,7 +243,7 @@ object SessionStorage {
         sb.append("    <name>").append(escapeXml(summary.sportName + " · " + trackName)).append("</name>\n")
         val bt = summary.battery
         if (bt != null) {
-            sb.append("    <desc>").append(escapeXml(bt.line() + " · " + bt.detail())).append("</desc>\n")
+            sb.append("    <desc>").append(escapeXml(bt.line() + " · " + bt.detail(watch = creator == "WindLog Wear"))).append("</desc>\n")
         }
         sb.append("    <type>").append(escapeXml(summary.sportKey)).append("</type>\n")
         val gear = summary.gear?.filterValues { it.isNotEmpty() }

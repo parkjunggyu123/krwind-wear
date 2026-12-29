@@ -261,6 +261,7 @@ async function detail(id) {
 
   const fo = foilAnalysis(pts), hrs = pts.filter(p => p.hr), hr = hrs.length ? { lo: Math.min(...hrs.map(p => p.hr)), hi: Math.max(...hrs.map(p => p.hr)), av: Math.round(hrs.reduce((a, p) => a + p.hr, 0) / hrs.length) } : null, avg = r.m / Math.max(1, r.sec) * KTS_FROM_MS;
   const calc = bestSpeeds(pts), b = r.trim ? calc : { ...calc, ...Object.fromEntries(Object.keys(calc).filter(k => r[k] != null).map(k => [k, r[k]])) };
+  if (r.max > 0) for (const k in b) if (b[k] > r.max) b[k] = r.max;   // 구간 최고는 최고 속도를 넘을 수 없다 (예전 기록도)
   const B = (l, v, un, c) => `<div><div class="g">${l}</div><b style="color:${c}">${v}<small> ${un}</small></b></div>`, tile = (l, v, un = '', c = 'var(--navy)') => `<div class="tile"><div class="g">${l}</div><b style="color:${c}">${v}<small> ${un}</small></b></div>`;
   const pt = (l, v) => tile(l, PACE(v), v > 0 && v < 3600 ? '/km' : '');
   const more = []; if (s.foil) more.push(B('포일링', Math.min(100, Math.round(fo.sec / Math.max(1, r.sec) * 100)), '%', 'var(--teal2)')); if (s.paddle) more.push(B('페이스', avg > .5 ? ms(3600 / kmh(avg)) : '–', '/km', 'var(--teal2)')); if (s.surf && !r.trim) more.push(B('파도', r.waves || 0, '번', 'var(--blue)')); if (hr) more.push(B('평균 심박', hr.av, '', '#b8262d'));

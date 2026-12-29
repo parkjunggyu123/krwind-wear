@@ -8,7 +8,13 @@ data class BestSpeeds(
     val best20sKts: Float? = null,
     val best100mKts: Float? = null,
     val best500mKts: Float? = null
-)
+) {
+    /** 예전 버전이 저장한 기록을 보여 줄 때: 구간 최고가 최고 속도를 넘지 않게 (저장값은 그대로 둔다) */
+    fun upTo(maxKts: Float): BestSpeeds = if (maxKts <= 0f) this else BestSpeeds(
+        best2sKts?.coerceAtMost(maxKts), best5sKts?.coerceAtMost(maxKts), best10sKts?.coerceAtMost(maxKts),
+        best20sKts?.coerceAtMost(maxKts), best100mKts?.coerceAtMost(maxKts), best500mKts?.coerceAtMost(maxKts)
+    )
+}
 
 /**
  * 패들 종목(SUP · Kayak · Surfski · Rowing) 전용 통계.

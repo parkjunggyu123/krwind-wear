@@ -17,8 +17,8 @@ android {
     defaultConfig {
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 1003   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
-        versionName = "1.13.1"
+        versionCode = 1004   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
+        versionName = "1.13.2"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
 
