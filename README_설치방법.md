@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.4.0 (versionCode 103) · 워치 v1.13.1 (versionCode 1003)** — 예보 7가지 켜고 끄기 · 종합평균 · 대표 예보, 옆으로 미는 표, 지금 타는 곳 고르기, 해외 스팟 30곳(무이네·판랑 등).
+>
 > **폰 v0.3.0 (versionCode 102)** — 첫 화면에서 종목 고르기, 고른 종목의 스팟만 보기, KR-WIND 웹 열기, 지도 확대 튀는 문제 고침, 백업 불러오기.
 >
 > **폰 v0.2.0 (versionCode 101) · 워치 v1.13.0 (versionCode 1002)** — 폰 앱 첫 화면들: 기록(폰만으로 GPS 기록) · 바람·물때 · 입수 중 · 랭킹 · 내 정보 · 기록 자세히(위성 지도, 그날 예보). 워치에 「폰과 연결」 6자리 화면.
@@ -257,7 +259,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1002** · versionName **1.13.0** / 폰 versionCode **102** · versionName **0.3.0** |
+| 앱 버전 | 워치 versionCode **1003** · versionName **1.13.1** / 폰 versionCode **103** · versionName **0.4.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

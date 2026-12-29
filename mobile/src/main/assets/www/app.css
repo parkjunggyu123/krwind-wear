@@ -118,3 +118,18 @@ input.t:focus{outline:0;border-color:var(--teal)}
 .sp.on{background:var(--navy);color:#fff}
 .sports .plus{width:46px;height:46px}
 .web{height:44px;padding:0 13px;border-radius:22px;background:var(--teal2);color:#fff;font-size:13.5px;font-weight:800;text-decoration:none;display:flex;align-items:center;white-space:nowrap}
+.chip.sm{height:36px;padding:0 12px;border-radius:18px;font-size:13px;background:var(--bg)}.chip.sm.on{background:var(--navy)}
+.wg{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.wg::-webkit-scrollbar{display:none}
+.wg table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content}
+.wg td,.wg thead tr:nth-child(2) th{width:37px;min-width:37px;height:25px;padding:0;text-align:center;font-size:13px;font-weight:800;border-right:1px solid #e9eef3;border-bottom:1px solid #e9eef3}
+.wg td svg{display:block;margin:auto}
+.wg th{background:#fff;font-size:12px;font-weight:700;color:var(--gray)}
+.wg th.s{position:sticky;left:0;z-index:2;width:50px;min-width:50px;padding:0 0 0 10px;text-align:left;background:#fff;border-right:1px solid #cfd8e1;border-bottom:1px solid #e9eef3;white-space:nowrap}
+.wg .dh{height:26px;text-align:left;background:#eef1f5;color:var(--navy);font-size:13px;font-weight:900;border-right:0}.wg .dh span{position:sticky;left:58px;padding:0 6px;white-space:nowrap}
+.wg .ds{border-left:2px solid #8fa1b0}.wg th.now{background:#dd362c!important;color:#fff}
+.wg .mh td{width:auto;height:34px;text-align:left;background:#f1f4f8;border-right:0}
+.wg .mh button{position:sticky;left:0;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 10px;font-size:14px;color:var(--navy)}.wg .mh span{font-size:12px;font-weight:500;color:var(--gray)}
+.basep{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:40px;padding:0 13px 0 10px;border-radius:20px;background:#dff4f3;color:#075e61;font-size:13.5px;font-weight:800}.basep svg{flex:none}
+#sheet>div>*{flex-shrink:0}
+.chip.sm.w{background:#fff}.chip.sm.w.on{background:var(--teal2)}
+.chip.loc{background:#dff4f3;color:#075e61}

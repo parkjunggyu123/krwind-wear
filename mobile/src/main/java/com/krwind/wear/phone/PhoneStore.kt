@@ -135,20 +135,56 @@ object PhoneStore {
             val zone = ZoneId.systemDefault()
             val day = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().toString()
             val q = String.format(Locale.US, "?latitude=%.4f&longitude=%.4f&timezone=%s&start_date=%s&end_date=%s", la, lo, zone.id.replace("/", "%2F"), day, day)
-            val w = get("https://api.open-meteo.com/v1/forecast$q&wind_speed_unit=ms&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m").getJSONObject("hourly")
+            val url = "https://api.open-meteo.com/v1/forecast$q&wind_speed_unit=ms&hourly=" + VARS.values.joinToString(",")
+            val sp = forecastPrefs(context)
+            val ids = sp.getString("ids", "").orEmpty().split(',').filter { it.isNotEmpty() }
+            // 바람 화면에서 고른 예보로 받고, 그 예보에 자료가 없으면 자동으로 고른 것으로 받는다
+            val picked = if (ids.isEmpty()) null else mix(get("$url&models=" + ids.joinToString(",")).getJSONObject("hourly"), ids)
+            val w = picked ?: mix(get(url).getJSONObject("hourly"), listOf("")) ?: return false
             val sea = try {
                 get("https://marine-api.open-meteo.com/v1/marine$q&hourly=sea_level_height_msl").getJSONObject("hourly").optJSONArray("sea_level_height_msl")
             } catch (_: Exception) {
                 null
             }
-            val fc = JSONObject().put("at", System.currentTimeMillis()).put("day", day)
-                .put("w", w.getJSONArray("wind_speed_10m")).put("g", w.getJSONArray("wind_gusts_10m"))
-                .put("d", w.getJSONArray("wind_direction_10m")).put("t", w.getJSONArray("temperature_2m")).put("sea", sea)
+            val fc = w.put("at", System.currentTimeMillis()).put("day", day).put("sea", sea)
+            if (picked != null) fc.put("m", sp.getString("name", ""))
             put(context, id, "fc" to fc)
             true
         } catch (_: Exception) {
             false
         }
+    }
+
+    private val VARS = linkedMapOf("w" to "wind_speed_10m", "g" to "wind_gusts_10m", "d" to "wind_direction_10m", "t" to "temperature_2m")
+
+    private fun forecastPrefs(context: Context) = context.getSharedPreferences("windlog_forecast", Context.MODE_PRIVATE)
+
+    /** 바람 화면에서 고른 예보(여럿이면 평균)를 기억한다 */
+    fun setForecastModels(context: Context, ids: List<String>, name: String) {
+        forecastPrefs(context).edit().putString("ids", ids.filter { Regex("[a-z0-9_]+").matches(it) }.joinToString(",")).putString("name", name).apply()
+    }
+
+    /** 여러 예보의 시간별 평균. 방향은 화살표끼리 평균 낸다. 바람 자료가 하나도 없으면 null */
+    internal fun mix(h: JSONObject, ids: List<String>): JSONObject? {
+        val out = JSONObject()
+        for ((k, name) in VARS) {
+            // 예보가 하나면 이름 뒤에 모델이 붙지 않는다
+            val arrays = ids.mapNotNull { h.optJSONArray(name + "_" + it) ?: if (ids.size == 1) h.optJSONArray(name) else null }
+            val a = JSONArray()
+            for (i in 0 until (arrays.maxOfOrNull { it.length() } ?: 0)) {
+                val v = arrays.filter { i < it.length() && !it.isNull(i) }.map { it.getDouble(i) }
+                a.put(
+                    when {
+                        v.isEmpty() -> JSONObject.NULL
+                        k != "d" -> Math.round(v.average() * 10) / 10.0
+                        else -> Math.round((Math.toDegrees(Math.atan2(v.sumOf { Math.sin(Math.toRadians(it)) }, v.sumOf { Math.cos(Math.toRadians(it)) })) + 360) % 360).toInt()
+                    }
+                )
+            }
+            if (k == "w" && (0 until a.length()).all { a.isNull(it) }) return null
+            out.put(k, a)
+        }
+        return out
     }
 
     private fun get(url: String): JSONObject {

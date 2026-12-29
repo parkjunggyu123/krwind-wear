@@ -114,6 +114,10 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             me().put("devices", p?.optInt("devices") ?: 0).put("ok", p != null)
         }
         "wipe" -> result(Cloud.deleteAll(a))
+        "fcModels" -> {
+            val a1 = o.getJSONArray("ids")
+            PhoneStore.setForecastModels(a, List(a1.length()) { a1.getString(it) }, o.getString("name"))
+        }
         "unit" -> prefs.unit = o.getString("v")
         "gpx" -> a.shareGpx(o.getString("id"))
         "card" -> a.shareImage(o.getString("png"))
@@ -139,7 +143,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         )
         val places = JSONArray()
         for (p in PLACE_LIST_PUBLIC) places.put(
-            JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("sports", p.sports)
+            JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("sports", p.sports).put("country", p.country).put("region", p.region)
         )
         return JSONObject().put("version", BuildConfig.VERSION_NAME).put("sports", sports).put("places", places).put("clubs", JSONArray(Places.clubs))
             .put("unit", prefs.unit).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value)

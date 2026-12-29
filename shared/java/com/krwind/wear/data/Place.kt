@@ -11,7 +11,9 @@ data class Place(
     val lon: Double,
     val seaLat: Double,
     val seaLon: Double,
-    val sports: String
+    val sports: String,
+    val country: String,
+    val region: String
 )
 
 /**

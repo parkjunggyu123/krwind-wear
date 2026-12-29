@@ -9,8 +9,16 @@ for l in part.splitlines():
     if not m: continue
     n = lambda k: float(re.search(r'[ {]' + k + r':\s*(-?[\d.]+)', l)[1]) if re.search(r'[ {]' + k + r':\s*(-?[\d.]+)', l) else None
     sp = re.search(r'sports:\s*\[([^\]]*)\]', l); sp = re.findall(r'"(\w+)"', sp[1]) if sp else ['windsurf']
-    la, lo = n('lat'), n('lon'); rows.append((m[1], 'isSpot: true' not in l, la, lo, n('sea_lat') or la, n('sea_lon') or lo, ' '.join(sp)))
+    la, lo = n('lat'), n('lon'); rg = re.search(r'region:\s*"([^"]+)"', l)[1]; rows.append((m[1], 'isSpot: true' not in l, la, lo, n('sea_lat') or la, n('sea_lon') or lo, ' '.join(sp), '한국', rg))
+# 해외 스팟 (겨울에 많이 가는 베트남 등). 나라 이름은 region 의 첫 낱말
+part = js[js.index('WORLD_WINDSURF_SPOTS = ['):]; part = part[:part.index('\n];')]; same = {'북마리아나': '사이판·괌', '미국령': '사이판·괌'}
+for l in part.splitlines():
+    m = re.search(r'name:\s*"([^"]+)"', l)
+    if not m: continue
+    n = lambda k: float(re.search(r'[ {]' + k + r':\s*(-?[\d.]+)', l)[1]) if re.search(r'[ {]' + k + r':\s*(-?[\d.]+)', l) else None
+    rg = re.search(r'region:\s*"([^"]+)"', l)[1]; c = rg.split()[0]; la, lo = n('lat'), n('lon'); rows.append((m[1], False, la, lo, n('sea_lat') or la, n('sea_lon') or lo, 'windsurf', same.get(c, c), rg))
+assert len(rows) == len({r[0] for r in rows}), '이름이 겹칩니다'
 out = 'package com.krwind.wear.data\n\n// tools/gen_places.py 가 만든 파일 — 직접 고치지 않는다\ninternal val PLACE_LIST: List<Place> = listOf(\n'
-out += ',\n'.join(f'    Place("{a}", {str(b).lower()}, {c}, {d}, {e}, {f}, "{g}")' for a, b, c, d, e, f, g in rows) + '\n)\n'
+out += ',\n'.join(f'    Place("{a}", {str(b).lower()}, {c}, {d}, {e}, {f}, "{g}", "{co}", "{rg}")' for a, b, c, d, e, f, g, co, rg in rows) + '\n)\n'
 pathlib.Path(__file__).parent.parent.joinpath('shared/java/com/krwind/wear/data/PlaceList.kt').write_text(out, encoding='utf-8')
 print(len(rows))
