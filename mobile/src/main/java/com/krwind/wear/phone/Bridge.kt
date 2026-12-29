@@ -114,6 +114,14 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             me().put("devices", p?.optInt("devices") ?: 0).put("ok", p != null)
         }
         "wipe" -> result(Cloud.deleteAll(a))
+        "extra" -> PhoneStore.setExtra(a, o.getJSONArray("list"))
+        "suggest" -> {
+            val body = JSONObject().put("p_name", o.getString("name")).put("p_club", o.getBoolean("club")).put("p_lat", o.getDouble("lat"))
+                .put("p_lon", o.getDouble("lon")).put("p_sports", o.getJSONArray("sports")).put("p_note", o.optString("note"))
+            val e = Cloud.suggestPlace(a, body)
+            if (e == "none") JSONObject().put("share", true) else JSONObject().put("error", e)
+        }
+        "shareText" -> a.shareText(o.getString("text"))
         "fcModels" -> {
             val a1 = o.getJSONArray("ids")
             PhoneStore.setForecastModels(a, List(a1.length()) { a1.getString(it) }, o.getString("name"))
@@ -163,6 +171,6 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
     }
 
     private companion object {
-        val OPEN = setOf("live_now", "ranking", "club_ranking")
+        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra")
     }
 }

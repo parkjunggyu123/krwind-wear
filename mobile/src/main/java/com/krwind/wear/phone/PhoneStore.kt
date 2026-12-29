@@ -128,7 +128,7 @@ object PhoneStore {
      * 스팟을 아는 곳이면 그 스팟의 자리로, 모르면 약 10km 단위로 뭉뚱그린 자리로 물어본다 (정확한 내 위치는 보내지 않는다).
      */
     fun saveForecast(context: Context, id: String, startMs: Long, spot: String?, lat: Double?, lon: Double?): Boolean {
-        val place: Place? = PLACE_LIST_PUBLIC.firstOrNull { it.name == spot }
+        val place: Place? = (PLACE_LIST_PUBLIC + com.krwind.wear.data.Places.extra).firstOrNull { it.name == spot }
         val la = place?.seaLat ?: lat?.let { Math.round(it * 10) / 10.0 } ?: return false
         val lo = place?.seaLon ?: lon?.let { Math.round(it * 10) / 10.0 } ?: return false
         return try {
@@ -158,6 +158,27 @@ object PhoneStore {
     private val VARS = linkedMapOf("w" to "wind_speed_10m", "g" to "wind_gusts_10m", "d" to "wind_direction_10m", "t" to "temperature_2m")
 
     private fun forecastPrefs(context: Context) = context.getSharedPreferences("windlog_forecast", Context.MODE_PRIVATE)
+
+    /** 운영자가 받아들인 클럽·스팟을 기억해 두고, 기록할 때 스팟 이름을 찾는 데 쓴다 */
+    fun setExtra(context: Context, list: JSONArray) {
+        forecastPrefs(context).edit().putString("extra", list.toString()).apply()
+        loadExtra(context)
+    }
+
+    fun loadExtra(context: Context) {
+        com.krwind.wear.data.Places.extra = try {
+            val a = JSONArray(forecastPrefs(context).getString("extra", "[]"))
+            List(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                val la = o.getDouble("lat")
+                val lo = o.getDouble("lon")
+                val sp = o.optJSONArray("sports")
+                Place(o.getString("name"), o.optBoolean("is_club"), la, lo, la, lo, (0 until (sp?.length() ?: 0)).joinToString(" ") { sp!!.getString(it) }, "", "")
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     /** 바람 화면에서 고른 예보(여럿이면 평균)를 기억한다 */
     fun setForecastModels(context: Context, ids: List<String>, name: String) {

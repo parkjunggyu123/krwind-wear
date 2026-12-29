@@ -23,6 +23,10 @@ data class Place(
 object Places {
     private const val NEAR_KM = 5.0
 
+    /** 나중에 더해진 클럽·스팟 (폰이 서버에서 받아 넣는다) */
+    @Volatile
+    var extra: List<Place> = emptyList()
+
     val clubs: List<String> = PLACE_LIST.filter { it.isClub }.map { it.name }
 
     private fun group(sportKey: String): String = when (sportKey) {
@@ -35,7 +39,7 @@ object Places {
         hypot((aLat - bLat) * 111.32, (aLon - bLon) * 111.32 * cos(Math.toRadians(aLat)))
 
     fun nearest(lat: Double, lon: Double, sportKey: String): String? {
-        val near = PLACE_LIST
+        val near = (PLACE_LIST + extra)
             .map { it to minOf(km(lat, lon, it.lat, it.lon), km(lat, lon, it.seaLat, it.seaLon)) }
             .filter { it.second <= NEAR_KM }
             .sortedBy { it.second }

@@ -129,6 +129,19 @@ object Cloud {
         }
     }
 
+    /** 폰: 클럽·스팟 등록 요청. 잘되면 null, 서버가 아직 모르는 기능이면 "none", 아니면 화면에 보여 줄 말 */
+    suspend fun suggestPlace(context: Context, body: JSONObject): String? = online(context) { p ->
+        val r = rpc(p, "suggest_place", body)
+        when {
+            r.ok -> null
+            r.code == 404 -> "none"
+            "place_exists" in r.text -> "이미 지도에 있는 곳이에요"
+            "bad_name" in r.text -> "이름을 다시 봐 주세요 (2~30글자)"
+            "too_many" in r.text -> "하루에 5곳까지 보낼 수 있어요"
+            else -> "잠시 뒤 다시 해 주세요"
+        }
+    }
+
     fun setShare(context: Context, live: Boolean, rank: Boolean) {
         val p = CloudPrefs(context)
         p.setShare(live, rank)

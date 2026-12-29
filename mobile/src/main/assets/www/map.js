@@ -54,9 +54,9 @@ class TileMap {
     };
     e.onpointerup = e.onpointercancel = v => {
       const p = this.pt.get(v.pointerId); this.pt.delete(v.pointerId); if (v.type !== 'pointerup' || !p || moved > 9 || this.pt.size) return;
-      if (v.timeStamp - last < 300) this.zoomAt(1, p[0], p[1]); else if (this.onTap) this.onTap(p[0], p[1]); last = v.timeStamp;
+      if (v.timeStamp - last < 300) { clearTimeout(this.tt); last = 0; return this.zoomAt(1, p[0], p[1]); } last = v.timeStamp; if (this.onTap) this.tt = setTimeout(() => this.onTap(p[0], p[1]), 290);
     };
     e.onwheel = v => { v.preventDefault(); const p = at(v); this.zoomAt(-v.deltaY / 400, p[0], p[1]); };
   }
-  free() { this.ro.disconnect(); this.img.clear(); this.el.querySelectorAll('canvas,.mapby').forEach(x => x.remove()); }
+  free() { clearTimeout(this.tt); this.ro.disconnect(); this.img.clear(); this.el.querySelectorAll('canvas,.mapby').forEach(x => x.remove()); }
 }

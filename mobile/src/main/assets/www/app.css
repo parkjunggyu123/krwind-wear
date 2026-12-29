@@ -133,3 +133,8 @@ input.t:focus{outline:0;border-color:var(--teal)}
 #sheet>div>*{flex-shrink:0}
 .chip.sm.w{background:#fff}.chip.sm.w.on{background:var(--teal2)}
 .chip.loc{background:#dff4f3;color:#075e61}
+.wg th.h{font-size:12px;font-weight:800;color:#3c434d}.wg .hr td{height:20px;font-size:11px;font-weight:700;color:var(--gray);background:#fafbfd}.wg .hr th{font-size:11px;font-weight:500;background:#fafbfd}
+.lay{position:absolute;left:12px;top:12px;z-index:1;display:flex;gap:6px}.lay button{display:flex;align-items:center;gap:6px;height:38px;padding:0 13px;border-radius:19px;background:rgba(255,255,255,.75);color:#7a838d;font-size:13px;font-weight:800;box-shadow:0 1px 5px rgba(16,24,40,.2)}.lay i{width:10px;height:10px;border-radius:5px;opacity:.35}.lay .on{background:#fff;color:var(--navy)}.lay .on i{opacity:1}
+.addp{position:absolute;left:12px;bottom:32px;height:38px;padding:0 14px;border-radius:19px;background:var(--navy);color:#fff;font-size:13px;font-weight:800;box-shadow:0 1px 5px rgba(16,24,40,.3)}
+.wg th.h.now{color:#fff}
+.chip.loc{position:sticky;left:0;z-index:1;box-shadow:0 0 0 5px var(--bg)}

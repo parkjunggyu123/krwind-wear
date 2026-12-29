@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         SessionStorage.maxIndex = 5000
         SessionStorage.creator = "WindLog Phone"
+        PhoneStore.loadExtra(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -182,6 +183,11 @@ class MainActivity : ComponentActivity() {
         val uri: Uri = FileProvider.getUriForFile(this, "$packageName.files", f)
         val i = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         i.clipData = ClipData.newRawUri("", uri)
+        runOnUiThread { startActivity(Intent.createChooser(i, null)) }
+    }
+
+    fun shareText(text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         runOnUiThread { startActivity(Intent.createChooser(i, null)) }
     }
 
