@@ -65,6 +65,70 @@ object Cloud {
             .put("p_max_kmh", String.format(Locale.US, "%.1f", kmh).toDouble()).putOpt("p_spot", spot)
     }
 
+    /** 폰에서 지운 기록을 랭킹에서도 뺀다. 서버를 쓴 적이 없으면 아무 일도 하지 않는다 */
+    fun removed(context: Context, sessionId: String, startMs: Long) {
+        val p = CloudPrefs(context)
+        if (p.refreshToken.isEmpty()) return
+        enqueue(context, p, "delete_session", JSONObject().put("p_id", p.cloudId(sessionId)), startMs)
+    }
+
+    /** 폰에서 기록을 다듬은 뒤(차 이동 자르기): 예전 것을 빼고 다듬은 값으로 다시 올린다 */
+    fun replaced(context: Context, s: SessionSummary, spot: String?) {
+        val p = CloudPrefs(context)
+        if (!p.shareRank) return
+        val id = p.cloudId(s.id)
+        enqueue(context, p, "delete_session", JSONObject().put("p_id", id), s.startTs)
+        finishBody(id, s, s.startTs + s.elapsedSec * 1000L, spot)?.let { enqueue(context, p, "finish_session", it, s.startTs) }
+    }
+
+    /** 누구나 볼 수 있는 것(입수 중 · 랭킹) 읽기. 로그인하지 않는다 */
+    suspend fun open(fn: String, body: JSONObject): String? = withContext(Dispatchers.IO) {
+        try {
+            post("/rest/v1/rpc/$fn", body, null).takeIf { it.ok }?.text
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 서버에 있는 내 정보. 로그인한 적이 없으면 새로 만들지 않고 null */
+    suspend fun profile(context: Context): JSONObject? {
+        var o: JSONObject? = null
+        online(context) { p ->
+            if (p.refreshToken.isNotEmpty()) {
+                val r = rpc(p, "my_profile", JSONObject())
+                if (r.ok) {
+                    keepProfile(p, r)
+                    o = JSONObject(r.text)
+                }
+            }
+            null
+        }
+        return o
+    }
+
+    /** 워치: 폰에 입력할 6자리. (숫자, 남은 초) — 안 되면 null */
+    suspend fun pairCode(context: Context): Pair<String, Int>? {
+        var out: Pair<String, Int>? = null
+        online(context) { p ->
+            val r = rpc(p, "pair_code", JSONObject())
+            if (r.ok) out = JSONObject(r.text).let { it.getString("code") to it.getInt("seconds") }
+            null
+        }
+        return out
+    }
+
+    /** 폰: 워치에 뜬 6자리를 넣는다. 잘되면 null, 아니면 화면에 보여 줄 말 */
+    suspend fun pairAccept(context: Context, code: String): String? = online(context) { p ->
+        val r = rpc(p, "pair_accept", JSONObject().put("p_code", code))
+        val o = if (r.ok) JSONObject(r.text) else null
+        when {
+            o == null -> "잠시 뒤 다시 해 주세요"
+            o.optBoolean("ok") -> null
+            o.optString("why") == "too_many" -> "여러 번 틀렸어요. 10분 뒤에 다시 해 주세요"
+            else -> "숫자가 달라요. 워치를 다시 봐 주세요"
+        }
+    }
+
     fun setShare(context: Context, live: Boolean, rank: Boolean) {
         val p = CloudPrefs(context)
         p.setShare(live, rank)

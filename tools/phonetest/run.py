@@ -1,0 +1,105 @@
+"""폰 화면을 브라우저에서 시험한다 (앱 기능은 가짜). python3 tools/phonetest/run.py [결과 폴더]
+기록 · 사람 · 예보는 모두 지어낸 것이고, 경로는 실제 기록과 무관한 바다 위 자리다."""
+import json, math, pathlib, random, re, sys
+from playwright.sync_api import sync_playwright
+R = pathlib.Path(__file__).parents[2]; W = R / 'mobile/src/main/assets/www'; D = R / 'shared/res/drawable'; OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '/tmp/phone'); OUT.mkdir(exist_ok=True, parents=True)
+src = (R / 'shared/java/com/krwind/wear/data/PlaceList.kt').read_text(); places = [dict(name=a, club=b == 'true', lat=float(c), lon=float(d), sports=s) for a, b, c, d, s in re.findall(r'Place\("([^"]+)", (\w+), [\d.]+, [\d.]+, ([\d.]+), ([\d.]+), "([^"]+)"\)', src)]
+sp = re.findall(r'Sport\("(\w+)", "([^"]+)", SportCategory\.(\w+), R\.drawable\.(\w+),[^\n]*?(true|false)\)', (R / 'shared/java/com/krwind/wear/data/Sport.kt').read_text())
+sports = [dict(key=k, name=n, cat=c, icon=i, foil=f == 'true' and k != 'Windsurf', paddle=k in ('SUP', 'Kayak', 'Surfski', 'Rowing'), surf=k in ('Surf', 'SUPFoil', 'ProneFoil', 'Wakesurf')) for k, n, c, i, f in sp]
+assert len(places) == 52 and len(sports) == 19, (len(places), len(sports))
+random.seed(3)
+def track(top, car=False, n=14, leg=70):
+    lat, lon, h, t, p = 34.02, 128.52, 70, 0, []
+    for i in range(n):
+        for j in range(leg):
+            v = top * min(1, .35 + j / 14, .35 + (leg - j) / 14) * random.uniform(.95, 1.02); hd = math.radians(h + (180 * j / 12 if j < 12 and i else 180 if i else 0) * (1 if i % 2 else -1)); lat += v * .5144 * math.cos(hd) / 111320; lon += v * .5144 * math.sin(hd) / 92000; t += 1; p.append([t, round(lat, 7), round(lon, 7), round(v, 2), 0, 110 + i])
+        if i: h = (h + 180) % 360
+    if car:
+        for j in range(200): lat += 20 / 111320; t += 1; p.append([t, lat, lon, 38 if j > 10 else 1, 0])
+    return p
+def rec(i, key, name, days, top, spot, gear, **k):
+    p = track(top, k.pop('car', False)); m = sum(math.hypot((b[1] - a[1]) * 111320, (b[2] - a[2]) * 92000) for a, b in zip(p, p[1:]))
+    return dict(id=i, sportKey=key, sportName=name, days=days, elapsedSec=p[-1][0], distM=m, maxKts=max(q[3] for q in p), gear=gear, meta=dict(spot=spot), p=p, **k)
+recs = [rec('a', 'Windfoil', '윈드포일', 0, 23.5, '광양 풍해인', dict(sail='6.2', board='118L/72cm', front='870', back='195')), rec('b', 'Wingfoil', '윙포일', 3, 17, '여수 소호요트마리나', dict(wing='4.5', board='75L', front='1200')), rec('c', 'SUP', 'SUP', 5, 4, '', None), rec('d', 'Surf', '서핑', 9, 12, '부산 송정 클럽', dict(board='32L'), waves=11, longestWaveM=132.0, surfSec=190), rec('e', 'Windsurf', '윈드서핑(핀)', 20, 22, '고성 당항포 클럽', None, car=True, trimSuggested=True)]
+EVIL = '<img src=x onerror=window.HACK=1>'
+MOCK = r'''(()=>{const S=__D__,now=Date.now();S.recs.forEach(r=>{const d=new Date(now-r.days*864e5);d.setHours(13,5,0,0);r.startTs=+d});
+const F=(a,b)=>Array.from({length:24},(_,h)=>+(a+b*Math.exp(-((h-14)**2)/18)).toFixed(1));if(S.recs[0])S.recs[0].meta.fc={at:S.recs[0].startTs+4e4,w:F(2.5,4.8),g:F(4,7),d:F(320,-8),t:F(2,6),sea:Array.from({length:24},(_,h)=>Math.cos((h-15)/12.4*6.283))};
+const own={Windfoil:{sail:['5.4','6.2'],board:['118L/72cm'],front:['870'],back:['195']}},me={asked:S.asked,live:S.asked,rank:S.asked,nick:S.asked?'바람이좋아':'',sail:'KOR-12',club:'광양 풍해인',login:S.asked};let live={},tm;
+const FL={Windfoil:['sail','board','front','back'],Windsurf:['sail','board','fin'],Wingfoil:['wing','board','front'],SUP:['board'],Surf:['board']},LB={sail:'세일',board:'보드',front:'프론트윙',back:'백윙',wing:'윙',fin:'핀'};
+const A={init:()=>({version:'시험',sports:S.sports,places:S.places,clubs:S.places.filter(p=>p.club).map(p=>p.name),unit:'kmh',lastSport:'Windfoil',me,live}),me:()=>me,records:()=>S.recs.map(({p,...r})=>r),track:o=>{const r=S.recs.find(r=>r.id===o.id);return{t0:r.startTs,p:r.p}},forecast:o=>S.recs.find(r=>r.id===o.id).meta,
+gearOf:o=>({fields:(FL[o.sport]||[]).map(k=>({key:k,label:LB[k],unit:k==='board'?'L':'m²',own:(own[o.sport]||{})[k]||[],cur:((own[o.sport]||{})[k]||[])[0]||'',ex:'5.4'}))}),gearAdd:o=>{if(+o.num>900)return{error:'크기를 다시 봐 주세요'};((own[o.sport]??={})[o.field]??=[]).push(o.num);return A.gearOf(o)},gearDel:o=>{own[o.sport][o.field]=own[o.sport][o.field].filter(v=>v!==o.v);return A.gearOf(o)},gearPick:()=>true,
+gearSet:o=>{S.recs.find(r=>r.id===o.id).gear=o.gear},trim:o=>{S.recs.find(r=>r.id===o.id).meta.trim=o.trim},remove:o=>{S.recs=S.recs.filter(r=>r.id!==o.id)},
+start:o=>{let n=0;clearInterval(tm);live={on:true,paused:false,sport:o.sport,kts:0,max:0,avg:0,m:0,sec:0,foil:0,fix:false,lost:false,waves:0,pace:0,spot:'',pb:15};WL.live(live);tm=setInterval(()=>{if(live.paused)return;n++;live={...live,fix:n>1,kts:Math.min(21.7,n*4),max:Math.min(21.7,n*4),avg:7,m:n*11,sec:n,foil:62,spot:'광양 풍해인'};WL.live(live)},300);return{}},
+pause:()=>{live={...live,paused:true};WL.live(live)},resume:()=>{live={...live,paused:false};WL.live(live)},stop:()=>{clearInterval(tm);live={saving:true};WL.live(live);setTimeout(()=>{live={savedId:'a'};WL.live(live)},200)},seen:()=>{live={}},
+open:o=>S.net?S.open[o.fn]:null,share:o=>Object.assign(me,o,{asked:true,login:true}),profile:o=>o.nick==='중복'?{error:'이미 있는 별명이에요'}:Object.assign(me,o),pair:o=>o.code==='482913'?me:{error:'숫자가 달라요. 워치를 다시 봐 주세요'},refresh:()=>({...me,ok:true,devices:1}),wipe:()=>Object.assign(me,{nick:'',login:false,live:false,rank:false})};
+S.open.live_now.forEach((x,i)=>x.started_at=new Date(now-(i*37+23)*6e4).toISOString());window.CALLS=[];
+window.Native={call(n,m,a){CALLS.push(m);const o=JSON.parse(a);setTimeout(()=>WL.cb(n,A[m]?(m==='open'?A[m](o):A[m](o)??true):true),5)}}})()'''
+def data(asked=True, net=True, n=5, recs=recs):
+    g = lambda nick, s, grp, spot, sail=None: dict(nickname=nick, sail_no=sail, sport=s, sport_group=grp, club=None, spot=spot)
+    L = [g('바람돌이', 'Windfoil', 'windsurf', '광양 풍해인', 'KOR-77'), g(EVIL, 'Wingfoil', 'windsurf', '광양 풍해인'), g('파랑새', 'Windsurf', 'windsurf', '고성 당항포 클럽'), g('거북선', 'SUP', 'sup', '여수 소호요트마리나'), g('이름이열두글자나되는사람', 'Surf', 'surf', None)][:n]
+    rk = [dict(rank=i + 1, nickname=a, club=c, km=k, best_kmh=44.1 - i, sail_no=None, minutes=90, sessions=3) for i, (a, c, k) in enumerate([('바람돌이', '광양 풍해인', 241.3), (EVIL, '광양 풍해인', 208.1), ('북풍이', '포항 죽천 클럽', 167.9), ('바람이좋아', '광양 풍해인', 142.6), ('이름이열두글자나되는사람', '무안 홀통윈드서핑클럽', 133.0)])][:n]
+    cl = [dict(rank=i + 1, club=c, km=k, riders=4 - i, sessions=9) for i, (c, k) in enumerate([('광양 풍해인', 592.0), ('포항 죽천 클럽', 167.9)])][:n]
+    return MOCK.replace('__D__', json.dumps(dict(sports=sports, places=places, recs=recs, asked=asked, net=net, open=dict(live_now=L, ranking=rk, club_ranking=cl)), ensure_ascii=False))
+def wx(url):
+    import datetime; d0 = datetime.datetime.combine(datetime.date.today(), datetime.time()); T = [(d0 + datetime.timedelta(hours=i)).strftime('%Y-%m-%dT%H:%M') for i in range(168)]
+    if 'marine' in url: return dict(hourly=dict(time=T, sea_level_height_msl=[round(math.cos((i - 4) / 12.42 * 2 * math.pi) + .2 * math.cos(i / 25 * 6.28), 3) for i in range(168)]))
+    f = lambda a, b: [round(a + b * math.exp(-((i % 24 - 14) ** 2) / 18) * (1 - i // 24 * .13), 1) for i in range(168)]
+    return dict(hourly=dict(time=T, wind_speed_10m=f(2.5, 5), wind_gusts_10m=f(4, 7), wind_direction_10m=[320] * 168, temperature_2m=f(1, 7)))
+from PIL import Image; import io
+b = io.BytesIO(); Image.new('RGB', (256, 256), (150, 185, 205)).save(b, 'PNG'); TILE = b.getvalue(); bad = []
+def ok(n, c, x=''):
+    print('통과 ' if c else '실패!', n, x if not c else ''); c or bad.append(n)
+with sync_playwright() as pw:
+    br = pw.chromium.launch()
+    def page(w=390, h=844, net=True, **k):
+        c = br.new_context(viewport=dict(width=w, height=h), device_scale_factor=2 if w < 900 else 1, has_touch=True, timezone_id='Asia/Seoul', locale='ko-KR'); p = c.new_page(); p.errs = []
+        p.on('pageerror', lambda e: p.errs.append(str(e))); p.on('console', lambda m: m.type == 'error' and net and p.errs.append(m.text))
+        def route(r):
+            u = r.request.url
+            if 'appassets' in u:
+                n = u.split('/')[-1]; f = D / n if '/res/' in u else W / n; return r.fulfill(path=str(f)) if f.exists() else r.fulfill(status=404)
+            if not net: return r.abort()
+            if 'open-meteo' in u: return r.fulfill(json=wx(u), headers={'Access-Control-Allow-Origin': '*'})
+            if 'openstreetmap' in u or 'arcgis' in u: return r.fulfill(body=TILE, content_type='image/png')
+            p.errs.append('모르는 주소 ' + u); r.abort()
+        p.route('**/*', route); p.add_init_script(data(net=net, **k)); p.goto('https://appassets.androidplatform.net/assets/www/index.html')
+        try: p.wait_for_selector('.start', timeout=5000)
+        except Exception: print('안 켜짐', p.errs); raise
+        p.wait_for_timeout(1); p.wait_for_timeout(250)
+        p.wide = lambda: p.evaluate("""()=>[...document.querySelectorAll('main,#over,#sheet>div')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.id+e.scrollWidth)"""); return p
+    def shot(p, n): p.wait_for_timeout(300); p.screenshot(path=str(OUT / f'{n}.png')); ok(f'{n} 가로 넘침 없음', not p.wide(), p.wide())
+    for w, h in ((390, 844), (360, 640), (430, 932), (1280, 800)):
+        p = page(w, h); t = f'{w}-'
+        shot(p, t + '1기록')
+        for i, n in enumerate(('바람', '입수중', '랭킹', '내정보')): p.click(f'nav button:nth-child({i + 2})'); p.wait_for_timeout(400); shot(p, f'{t}{i + 2}{n}')
+        p.click('[data-tab=home]'); p.click('[data-rec=a]'); p.wait_for_selector('[data-del]'); shot(p, t + '7자세히')
+        p.evaluate("document.querySelector('#over').scrollTop=560"); shot(p, t + '8아래'); p.evaluate("document.querySelector('#over').scrollTop=99999"); shot(p, t + '8끝')
+        p.evaluate("document.querySelector('#over').scrollTop=0"); p.click('[data-back]'); p.click('#wt'); shot(p, t + '6워치'); p.evaluate('WL.back()'); p.click('[data-start]'); p.wait_for_selector('[data-go]'); shot(p, t + '시작'); p.click('[data-go]'); p.wait_for_timeout(1900); shot(p, t + '기록중')
+        ok(t + '오류 0', not p.errs, p.errs); ok(t + '나쁜 별명이 실행되지 않음', not p.evaluate('window.HACK')); p.context.close()
+    p = page()
+    p.click('[data-start]'); p.click('[data-go]'); p.wait_for_timeout(1500); p.click('#hs'); p.wait_for_timeout(300); ok('살짝 누르면 안 끝남', 'stop' not in p.evaluate('CALLS'))
+    def hold(q): b = p.locator(q).bounding_box(); p.mouse.move(b['x'] + 40, b['y'] + 30); p.mouse.down(); p.wait_for_timeout(1050); p.mouse.up()
+    hold('#hp'); ok('꾹 누르면 멈춤', p.inner_text('#r1') == '멈춤'); hold('#hp'); p.wait_for_timeout(500); ok('이어서 타기', p.inner_text('#r1') != '멈춤')
+    p.click('[data-min]'); ok('다른 화면에서도 기록 중', '기록 중' in p.inner_text('.start')); p.click('[data-tab=wind]'); p.click('[data-tab=home]'); p.wait_for_timeout(200); p.click('.start'); hold('#hs'); p.wait_for_selector('[data-del]'); ok('끝내면 자세히로', p.locator('#over [data-del]').count() == 1)
+    p.click('[data-play]'); a = p.input_value('.body input[type=range]'); p.wait_for_timeout(700); ok('다시 보기 움직임', p.input_value('.body input[type=range]') != a); p.click('[data-play]')
+    p.click('[data-k=road]'); ok('지도로 바꾸기', '구글' not in p.inner_text('.mapby') and 'OpenStreetMap' in p.inner_text('.mapby')); p.click('[data-k=sat]'); ok('위성 출처', 'Esri' in p.inner_text('.mapby')); p.click('[data-full]'); shot(p, '지도크게'); p.click('[data-full]')
+    p.click('[data-ge]'); p.click('#sheet [data-f=sail][data-v="5.4"]'); shot(p, '장비고치기'); p.click('[data-ok]'); p.wait_for_timeout(500); ok('장비 바뀜', '5.4' in p.inner_text('.body'))
+    p.click('[data-card2]'); shot(p, '자랑카드'); p.click('#sheet [data-y]'); ok('카드 보내기', 'card' in p.evaluate('CALLS'))
+    p.click('[data-trim]'); p.evaluate("()=>{const e=document.querySelector('#t1');e.value=300;e.oninput()}"); shot(p, '자르기'); m0 = p.inner_text('.big3 b'); p.click('#sheet [data-y]'); p.wait_for_selector('[data-undo]'); ok('자르면 거리가 줄음', p.inner_text('.big3 b') != m0); p.click('[data-undo]'); p.wait_for_selector('[data-trim]'); ok('되돌리면 원래대로', p.inner_text('.big3 b') == m0)
+    p.click('[data-del]'); p.click('#sheet [data-n]'); ok('지우기 취소', 'remove' not in p.evaluate('CALLS')); p.click('[data-del]'); p.click('#sheet [data-y]'); p.wait_for_timeout(300); ok('지움', p.locator('[data-rec=a]').count() == 0)
+    p.click('[data-all]'); shot(p, '전체보기'); 
+    for i, x in (('c', '페이스'), ('d', '파도'), ('b', '포일링')): p.click(f'#over [data-rec={i}]'); p.wait_for_selector('[data-del]'); shot(p, '종목-' + i); ok(i + ' 에 ' + x, x in p.inner_text('.body')); p.evaluate('WL.back()')
+    p.click('#over [data-rec=e]'); p.wait_for_selector('[data-car]'); shot(p, '차이동'); p.click('[data-car]'); p.wait_for_selector('[data-undo]'); v = p.inner_text('.big3'); ok('차 속도 빠짐', '70.4' not in v, v); p.evaluate('WL.back()'); p.evaluate('WL.back()')
+    p.click('[data-tab=wind]'); p.wait_for_selector('[data-d]'); p.click('[data-d="4"]'); shot(p, '바람-나중날'); p.click('[data-find]'); p.fill('#sheet input', '송정'); ok('스팟 찾기', p.locator('#sheet [data-n]').count() >= 1); p.click('#sheet [data-n]'); p.wait_for_timeout(300); ok('고른 스팟', '송정' in p.inner_text('.chip.on'))
+    p.click('[data-tab=live]'); p.wait_for_timeout(400); ok('5명', '5명' in p.inner_text('#lh')); p.click('[data-g=sup]'); ok('SUP 1명', '1명' in p.inner_text('#lh')); p.click('[data-tab=rank]'); p.click('[data-by=speed]'); p.wait_for_timeout(200); shot(p, '스피드왕'); p.click('[data-by=club]'); p.wait_for_timeout(200); shot(p, '클럽')
+    p.click('[data-tab=me]'); p.click('[data-m=unit]'); p.wait_for_timeout(200); ok('노트', 'kts' in p.inner_text('#view')); p.click('[data-tab=home]'); shot(p, '노트-기록'); p.click('[data-tab=me]'); p.click('[data-m=unit]'); p.wait_for_timeout(200); p.click('[data-m=edit]'); shot(p, '내정보고치기'); p.fill('#p1', '중복'); p.click('#sheet [data-ok]'); p.wait_for_timeout(200); ok('같은 별명 알려 주기', '이미 있는' in p.inner_text('#toast')); p.evaluate('WL.back()')
+    p.click('[data-m=gear]'); p.click('#sheet [data-s=Windsurf]'); p.wait_for_selector('[data-add=sail]'); p.fill('[data-i=sail]', '7.8'); p.click('[data-add=sail]'); p.wait_for_timeout(300); ok('장비 등록', p.locator('#sheet [data-v="7.8"]').count() == 1); shot(p, '장비등록'); p.evaluate('WL.back()')
+    p.click('[data-m=pair]'); [p.click(f'[data-key="{c}"]') for c in '111111']; p.wait_for_timeout(200); ok('틀린 숫자', '달라요' in p.inner_text('#toast')); [p.click(f'[data-key="{c}"]') for c in '482913']; p.wait_for_timeout(300); ok('맞는 숫자', '연결했어요' in p.inner_text('#toast'))
+    ok('전체 흐름 오류 0', not p.errs, p.errs); p.context.close()
+    p = page(asked=False, n=0, recs=[]); shot(p, '빈-기록'); p.click('[data-start]'); p.click('[data-go]'); p.wait_for_selector('#sheet [data-y]'); shot(p, '첫물음'); ok('묻기 전에는 시작 안 함', 'start' not in p.evaluate('CALLS')); p.click('#sheet [data-n]'); p.wait_for_timeout(400); ok('나만 보기로 시작', 'start' in p.evaluate('CALLS')); p.click('[data-min]')
+    for t in ('live', 'rank', 'me'): p.click(f'nav [data-tab={t}]'); p.wait_for_timeout(300); shot(p, '빈-' + t)
+    ok('빈 상태 오류 0', not p.errs, p.errs); p.context.close()
+    p = page(net=False)
+    for t in ('home', 'wind', 'live', 'rank'): p.click(f'nav [data-tab={t}]'); p.wait_for_timeout(300); shot(p, '끊김-' + t)
+    p.click('[data-tab=home]'); p.click('[data-rec=b]'); p.wait_for_selector('[data-del]'); shot(p, '끊김-자세히'); ok('끊겨도 오류 0', not p.errs, p.errs)
+print('\n실패', len(bad), bad)

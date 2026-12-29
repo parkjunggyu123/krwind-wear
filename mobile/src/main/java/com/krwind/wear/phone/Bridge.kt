@@ -1,0 +1,163 @@
+package com.krwind.wear.phone
+
+import android.webkit.JavascriptInterface
+import com.krwind.wear.BuildConfig
+import com.krwind.wear.MainActivity
+import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
+import com.krwind.wear.data.OwnGear
+import com.krwind.wear.data.PLACE_LIST_PUBLIC
+import com.krwind.wear.data.Places
+import com.krwind.wear.data.SessionStorage
+import com.krwind.wear.data.Sports
+import com.krwind.wear.net.Cloud
+import com.krwind.wear.net.CloudPrefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 화면(assets/www)과 앱 기능 사이의 다리.
+ * 화면은 앱 안에 든 파일만 쓰고, 바깥 페이지는 열지 않으므로 이 다리를 부를 수 있는 것은 우리 화면뿐이다.
+ */
+class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
+    private val prefs = AppPrefs(a)
+
+    @JavascriptInterface
+    fun call(n: Int, method: String, args: String) {
+        scope.launch(Dispatchers.IO) {
+            val r: Any? = try {
+                run(method, JSONObject(args))
+            } catch (e: Exception) {
+                android.util.Log.w("WindLog", "bridge $method: $e")
+                JSONObject().put("error", "잠시 뒤 다시 해 주세요")
+            }
+            a.js("WL.cb($n,${if (r is String) JSONObject.quote(r) else r ?: "null"})")
+        }
+    }
+
+    private suspend fun run(m: String, o: JSONObject): Any? = when (m) {
+        "init" -> init()
+        "me" -> me()
+        "records" -> PhoneStore.records(a)
+        "track" -> PhoneStore.track(a, o.getString("id"))
+        "forecast" -> {
+            val id = o.getString("id")
+            val s = SessionStorage.loadIndex(a).first { it.id == id }
+            PhoneStore.saveForecast(a, id, s.startTs, o.optString("spot"), if (o.has("lat")) o.getDouble("lat") else null, if (o.has("lon")) o.getDouble("lon") else null)
+            PhoneStore.meta(a, id)
+        }
+        "gearOf" -> gearOf(o.getString("sport"))
+        "gearAdd" -> {
+            val sport = o.getString("sport")
+            val f = o.getString("field")
+            val v = OwnGear.value(f, o.getString("num"), o.optString("width"))
+            if (v == null) JSONObject().put("error", "크기를 다시 봐 주세요")
+            else {
+                prefs.setOwnGear(sport, f, OwnGear.add(prefs.ownGear(sport, f), v))
+                prefs.setGear(sport, f, v)
+                gearOf(sport)
+            }
+        }
+        "gearDel" -> {
+            val sport = o.getString("sport")
+            val f = o.getString("field")
+            prefs.setOwnGear(sport, f, prefs.ownGear(sport, f) - o.getString("v"))
+            gearOf(sport)
+        }
+        "gearPick" -> {
+            prefs.setGear(o.getString("sport"), o.getString("field"), o.getString("v"))
+            gearOf(o.getString("sport"))
+        }
+        "gearSet" -> {
+            val g = o.getJSONObject("gear")
+            val map = g.keys().asSequence().filter { it in Gear.KEYS && g.getString(it).isNotEmpty() }.associateWith { g.getString(it) }
+            SessionStorage.update(a, o.getString("id")) { it.copy(gear = map.ifEmpty { null }) }
+            true
+        }
+        "trim" -> {
+            val id = o.getString("id")
+            val t = o.optJSONObject("trim")
+            PhoneStore.put(a, id, "trim" to t)
+            val s = SessionStorage.loadIndex(a).first { it.id == id }
+            val n = if (t == null) s else s.copy(
+                startTs = t.getLong("startTs"), elapsedSec = t.getLong("sec"), distM = t.getDouble("m"),
+                maxKts = t.getDouble("max").toFloat(), trimSuggested = t.optBoolean("car")
+            )
+            Cloud.replaced(a, n, PhoneStore.meta(a, id).optString("spot").ifEmpty { null })
+            true
+        }
+        "remove" -> {
+            val id = o.getString("id")
+            val s = SessionStorage.loadIndex(a).first { it.id == id }
+            SessionStorage.delete(a, id)
+            Cloud.removed(a, id, s.startTs)
+            true
+        }
+        "start" -> a.startRecording(o.getString("sport"))
+        "pause" -> PhoneRecordingService.send(a, PhoneRecordingService.PAUSE)
+        "resume" -> PhoneRecordingService.send(a, PhoneRecordingService.RESUME)
+        "stop" -> PhoneRecordingService.send(a, PhoneRecordingService.STOP)
+        "live" -> PhoneRecordingService.live.value
+        "seen" -> PhoneRecordingService.live.value.let { if (!it.optBoolean("on") && !it.optBoolean("saving")) PhoneRecordingService.live.value = JSONObject() }
+        "open" -> if (o.getString("fn") in OPEN) Cloud.open(o.getString("fn"), o.optJSONObject("body") ?: JSONObject())?.let { JSONArray(it) } else null
+        "share" -> {
+            Cloud.setShare(a, o.getBoolean("live"), o.getBoolean("rank"))
+            me()
+        }
+        "profile" -> result(Cloud.saveProfile(a, o.getString("nick"), o.optString("sail"), o.optString("club")))
+        "pair" -> result(Cloud.pairAccept(a, o.getString("code")))
+        "refresh" -> {
+            val p = Cloud.profile(a)
+            me().put("devices", p?.optInt("devices") ?: 0).put("ok", p != null)
+        }
+        "wipe" -> result(Cloud.deleteAll(a))
+        "unit" -> prefs.unit = o.getString("v")
+        "gpx" -> a.shareGpx(o.getString("id"))
+        "card" -> a.shareImage(o.getString("png"))
+        "backup" -> a.saveBackup()
+        "exit" -> a.runOnUiThread { a.moveTaskToBack(true) }
+        else -> null
+    }.let { if (it == Unit) true else it }
+
+    private fun result(e: String?): JSONObject = me().put("error", e)
+
+    private fun me(): JSONObject {
+        val p = CloudPrefs(a)
+        return JSONObject().put("asked", p.asked).put("live", p.shareLive).put("rank", p.shareRank).put("nick", p.nickname)
+            .put("sail", p.sailNo).put("club", p.club).put("login", p.refreshToken.isNotEmpty())
+    }
+
+    private fun init(): JSONObject {
+        val sports = JSONArray()
+        for (s in Sports.ALL) sports.put(
+            JSONObject().put("key", s.key).put("name", s.koreanName).put("cat", s.category.label).put("foil", s.foilSport && s.key != "Windsurf")
+                .put("paddle", Sports.isPaddle(s.key)).put("surf", Sports.isSurfWave(s.key)).put("icon", a.resources.getResourceEntryName(s.iconRes))
+        )
+        val places = JSONArray()
+        for (p in PLACE_LIST_PUBLIC) places.put(
+            JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("sports", p.sports)
+        )
+        return JSONObject().put("version", BuildConfig.VERSION_NAME).put("sports", sports).put("places", places).put("clubs", JSONArray(Places.clubs))
+            .put("unit", prefs.unit).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value)
+    }
+
+    private fun gearOf(sport: String): JSONObject {
+        val cur = if (prefs.hasOwnGear(sport)) prefs.gearFor(sport) else emptyMap()
+        val out = JSONArray()
+        for (f in Gear.fieldsFor(sport)) {
+            val list = if (f.key == "angle") f.values else prefs.ownGear(sport, f.key)
+            out.put(
+                JSONObject().put("key", f.key).put("label", if (f.key == "board") "보드" else f.label).put("unit", f.unit)
+                    .put("own", JSONArray(list)).put("cur", cur[f.key].orEmpty()).put("ex", OwnGear.example(f.key, sport))
+            )
+        }
+        return JSONObject().put("fields", out)
+    }
+
+    private companion object {
+        val OPEN = setOf("live_now", "ranking", "club_ranking")
+    }
+}

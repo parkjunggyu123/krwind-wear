@@ -1,6 +1,7 @@
 package com.krwind.wear.data
 
 import android.content.Context
+import com.krwind.wear.BuildConfig
 import com.krwind.wear.gps.CleanPoint
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,9 +20,16 @@ object SessionStorage {
 
     private const val INDEX_FILE = "index.json"
     private const val INDEX_BACKUP = "index.bak.json"
-    private const val MAX_INDEX = 300
     private const val ACTIVE_PREFIX = "active-"
-    private const val APP_VERSION = "1.12.0"
+    private const val APP_VERSION = BuildConfig.VERSION_NAME
+
+    /** 목록에 남기는 기록 수. 워치는 저장 공간이 작아 300개, 폰은 앱이 켜질 때 늘린다. */
+    @Volatile
+    var maxIndex = 300
+
+    /** GPX 의 creator 앞부분 (폰은 앱이 켜질 때 바꾼다) */
+    @Volatile
+    var creator = "WindLog Wear"
 
     /** 지금 기록 중인 세션 id — 복구 대상에서 뺀다. */
     @Volatile
@@ -43,7 +51,30 @@ object SessionStorage {
 
         val index = loadIndex(context).filter { it.id != summary.id }.toMutableList()
         index.add(0, summary)
-        while (index.size > MAX_INDEX) index.removeAt(index.size - 1)
+        while (index.size > maxIndex) index.removeAt(index.size - 1)
+        writeIndex(d, index)
+        return gpx
+    }
+
+    /** 목록에 있는 기록 하나를 고친다 (장비 바꾸기 등). 이동 경로 파일은 건드리지 않는다. */
+    @Synchronized
+    fun update(context: Context, id: String, change: (SessionSummary) -> SessionSummary) {
+        val index = loadIndex(context)
+        if (index.any { it.id == id }) writeIndex(dir(context), index.map { if (it.id == id) change(it) else it })
+    }
+
+    /** 기록 하나와 딸린 파일을 지운다 */
+    @Synchronized
+    fun delete(context: Context, id: String) {
+        val index = loadIndex(context)
+        val s = index.firstOrNull { it.id == id } ?: return
+        val d = dir(context)
+        writeIndex(d, index.filter { it.id != id })
+        File(d, s.gpxFileName).delete()
+        File(d, "$id.meta.json").delete()
+    }
+
+    private fun writeIndex(d: File, index: List<SessionSummary>) {
 
         val arr = JSONArray()
         for (s in index) arr.put(toJson(s))
@@ -63,7 +94,6 @@ object SessionStorage {
             target.writeText(arr.toString(), Charsets.UTF_8)
             tmp.delete()
         }
-        return gpx
     }
 
     fun loadIndex(context: Context): List<SessionSummary> {
@@ -158,7 +188,7 @@ object SessionStorage {
         val sb = StringBuilder(points.size * 190 + 1024)
         val trackName = summary.gpxFileName.removeSuffix(".gpx")
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        sb.append("<gpx version=\"1.1\" creator=\"WindLog Wear $APP_VERSION\"")
+        sb.append("<gpx version=\"1.1\" creator=\"$creator $APP_VERSION\"")
         sb.append(" xmlns=\"http://www.topografix.com/GPX/1/1\"")
         sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"")
         sb.append(" xmlns:krw=\"https://krwind.app/gpx\"")
@@ -258,7 +288,7 @@ object SessionStorage {
 
     // ------------------------------------------------------------------ index.json
 
-    private fun toJson(s: SessionSummary): JSONObject {
+    fun toJson(s: SessionSummary): JSONObject {
         val o = JSONObject()
         o.put("id", s.id)
         o.put("sportKey", s.sportKey)

@@ -17,8 +17,8 @@ android {
     defaultConfig {
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 1001   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
-        versionName = "1.12.0"
+        versionCode = 1002   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
+        versionName = "1.13.0"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
 
@@ -26,6 +26,10 @@ android {
             useSupportLibrary = true
         }
     }
+
+    // 폰과 함께 쓰는 코드(GPS 계산 · 기록 저장 · 서버)와 종목 그림
+    sourceSets["main"].java.srcDir("../shared/java")
+    sourceSets["main"].res.srcDir("../shared/res")
 
     buildTypes {
         release {

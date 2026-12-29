@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 알림 · 시계 화면용 단색 W -->
+    <group android:translateX="-3.9" android:translateY="-3.6" android:scaleX="0.062" android:scaleY="0.062">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="42" android:strokeLineCap="round"
+            android:pathData="M112,172 C122,270 142,352 180,352 C222,352 218,236 256,236 C294,236 290,352 332,352 C370,352 388,270 398,184" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M358,172 a40,40 0 1,0 80,0 a40,40 0 1,0 -80,0z" />
+    </group>
+</vector>

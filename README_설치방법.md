@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.2.0 (versionCode 101) · 워치 v1.13.0 (versionCode 1002)** — 폰 앱 첫 화면들: 기록(폰만으로 GPS 기록) · 바람·물때 · 입수 중 · 랭킹 · 내 정보 · 기록 자세히(위성 지도, 그날 예보). 워치에 「폰과 연결」 6자리 화면.
+>
 > **v1.12.0 (versionCode 1001)** — 첫 기록 때 「입수 중 · 랭킹」 공개를 한 번 물어봄. 켠 사람만 시작·종료 때 한 번씩 서버로 보내고(좌표·경로·심박은 안 보냄), 인터넷이 없으면 연결됐을 때 보냄.
 >
 > **v1.11.0 (versionCode 21)** — 내 장비 등록: 세일·배(리터와 폭)·프론트윙·백윙 등의 크기를 숫자로 직접 넣고, 기록 전에는 내 장비 중에서만 고름. 종목마다 따로 등록(서핑·카이트·파라윙·다운윈드·펌프·eFoil 도 장비를 고를 수 있음). 등록하지 않으면 예전처럼 목록에서 고름.
@@ -222,7 +224,9 @@ krwind-wear/
 ├── docs/  privacy.html · index.html       ← 개인정보 처리방침 · GitHub Pages 용
 │        · github-workflow-build-apk.yml   ← Play AAB 잡이 추가된 새 워크플로 (웹 UI에서 교체)
 ├── .github/workflows/build-apk.yml        ← GitHub Actions 워크플로 (Gradle 8.7 · JDK 17 → wear-debug.apk → Artifact)
-├── mobile/                                ← 폰 앱(빈 틀). versionCode 100~999 · targetSdk 36
+├── mobile/                                ← 폰 앱. 화면은 src/main/assets/www, versionCode 100~999 · targetSdk 36
+├── shared/                                ← 폰·워치가 함께 쓰는 코드(GPS 계산 · 저장 · 서버)와 종목 그림
+├── tools/phonetest/                       ← 폰 화면 시험 (가짜 자료) · 가상 폰 시험
 └── wear/                                  ← 워치 앱. versionCode 1000~ · targetSdk 35
     ├── build.gradle.kts                   ← AGP 8.6.1 · Kotlin 1.9.24 · Compose Compiler 1.5.14 · compileSdk 35 / targetSdk 35 / minSdk 30
     └── src/main/
@@ -251,7 +255,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1001** · versionName **1.12.0** / 폰 versionCode **100** · versionName **0.1.0** |
+| 앱 버전 | 워치 versionCode **1002** · versionName **1.13.0** / 폰 versionCode **101** · versionName **0.2.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

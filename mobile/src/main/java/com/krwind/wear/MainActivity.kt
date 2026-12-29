@@ -1,0 +1,185 @@
+package com.krwind.wear
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Base64
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.webkit.WebViewAssetLoader
+import com.krwind.wear.data.SessionStorage
+import com.krwind.wear.net.CloudPrefs
+import com.krwind.wear.net.Cloud
+import com.krwind.wear.phone.Bridge
+import com.krwind.wear.phone.PhoneRecordingService
+import com.krwind.wear.phone.PhoneStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+
+/** 윈드로그 폰 앱. 화면은 assets/www 에 있고, GPS 기록 · 저장 · 서버는 Kotlin 이 맡는다. */
+class MainActivity : ComponentActivity() {
+
+    private lateinit var web: WebView
+    private var asking: CompletableDeferred<Boolean>? = null
+
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        asking?.complete(hasFineLocation())
+    }
+
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) lifecycleScope.launch(Dispatchers.IO) {
+            val ok = try {
+                contentResolver.openOutputStream(uri)!!.use { PhoneStore.backup(this@MainActivity, it) }
+                true
+            } catch (_: Exception) {
+                false
+            }
+            js("WL.toast(${JSONObject.quote(if (ok) "기록을 파일로 저장했어요" else "저장하지 못했어요")})")
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        SessionStorage.maxIndex = 5000
+        SessionStorage.creator = "WindLog Phone"
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/res/", WebViewAssetLoader.ResourcesPathHandler(this))
+            .build()
+        web = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#eef1f5"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.textZoom = 100
+            // 지도 서버가 어느 앱인지 알 수 있게
+            settings.userAgentString = settings.userAgentString + " WindLog/" + BuildConfig.VERSION_NAME
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    loader.shouldInterceptRequest(request.url)
+
+                // 앱 화면 말고는 이 안에서 열지 않는다
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.url.host == HOST) return false
+                    if (request.url.scheme == "https") try {
+                        startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                    } catch (_: Exception) {
+                    }
+                    return true
+                }
+            }
+            addJavascriptInterface(Bridge(this@MainActivity, lifecycleScope), "Native")
+        }
+        setContentView(web)
+        ViewCompat.setOnApplyWindowInsetsListener(web) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(0, 0, 0, 0)
+            (v.layoutParams as android.view.ViewGroup.MarginLayoutParams).setMargins(b.left, b.top, b.right, b.bottom)
+            v.requestLayout()
+            WindowInsetsCompat.CONSUMED
+        }
+        window.decorView.setBackgroundColor(Color.parseColor("#eef1f5"))
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = js("WL.back()")
+        })
+
+        lifecycleScope.launch {
+            // 저장되지 못하고 끊긴 기록 되살리기 → 그다음 화면을 연다
+            withContext(Dispatchers.IO) { SessionStorage.recoverInterrupted(this@MainActivity) }
+            web.loadUrl("https://$HOST/assets/www/index.html")
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PhoneRecordingService.live.collect { js("window.WL&&WL.live($it)") }
+            }
+        }
+        if (CloudPrefs(this).sharing) Cloud.wake(this)
+    }
+
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
+    fun js(code: String) {
+        runOnUiThread { if (!isDestroyed) web.evaluateJavascript(code, null) }
+    }
+
+    private fun hasFineLocation() = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** 기록 시작. 처음이면 위치 권한을 묻는다. 안 되면 화면에 보여 줄 말 */
+    suspend fun startRecording(sport: String): JSONObject {
+        if (!hasFineLocation()) {
+            val d = CompletableDeferred<Boolean>()
+            asking = d
+            val list = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= 33) list.add(Manifest.permission.POST_NOTIFICATIONS)
+            withContext(Dispatchers.Main) { askLocation.launch(list.toTypedArray()) }
+            if (!d.await()) return JSONObject().put("error", "위치를 '정확한 위치'로 허용해야 기록할 수 있어요")
+        }
+        val lm = getSystemService(android.location.LocationManager::class.java)
+        if (lm != null && !lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) return JSONObject().put("error", "폰의 위치(GPS)를 켜 주세요")
+        withContext(Dispatchers.Main) { PhoneRecordingService.send(this@MainActivity, PhoneRecordingService.START, sport) }
+        return JSONObject()
+    }
+
+    fun shareGpx(id: String) {
+        val s = SessionStorage.loadIndex(this).firstOrNull { it.id == id } ?: return
+        val out = File(File(cacheDir, "share").apply { mkdirs() }, s.gpxFileName)
+        File(SessionStorage.dir(this), s.gpxFileName).copyTo(out, overwrite = true)
+        send(out, "application/gpx+xml")
+    }
+
+    fun shareImage(png: String) {
+        val out = File(File(cacheDir, "share").apply { mkdirs() }, "windlog.png")
+        out.writeBytes(Base64.decode(png, Base64.DEFAULT))
+        send(out, "image/png")
+    }
+
+    private fun send(f: File, type: String) {
+        val uri: Uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        val i = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = ClipData.newRawUri("", uri)
+        runOnUiThread { startActivity(Intent.createChooser(i, null)) }
+    }
+
+    fun saveBackup() {
+        val day = java.time.LocalDate.now().toString()
+        runOnUiThread { pickBackup.launch("windlog-$day.zip") }
+    }
+
+    private companion object {
+        const val HOST = "appassets.androidplatform.net"
+    }
+}

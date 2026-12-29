@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WindLog 워치 앱 개인정보 처리방침</title>
+<title>WindLog(윈드로그) 폰 · 워치 앱 개인정보 처리방침</title>
 <style>
   body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 18px 60px; line-height: 1.7; color: #14202a; }
   h1 { font-size: 1.45rem; } h2 { font-size: 1.1rem; margin-top: 1.8rem; border-bottom: 1px solid #d8e2ea; padding-bottom: 4px; }
@@ -12,10 +12,10 @@
 </style>
 </head>
 <body>
-<h1>WindLog 워치 앱 개인정보 처리방침</h1>
+<h1>WindLog(윈드로그) 폰 · 워치 앱 개인정보 처리방침</h1>
 <p class="meta">시행일: 2026년 12월 29일 · 적용 대상: Wear OS 앱 <code>WindLog</code> (패키지 <code>com.krwind.wear</code>)</p>
 
-<p>WindLog(이하 "앱")는 윈드서핑 · 윈드포일 · 윙포일 · SUP · 서핑 등 수상 스포츠의 GPS 기록을 갤럭시 워치에서 측정·저장하는 앱입니다. 기록은 워치 안에 저장됩니다. 이용자가 <strong>「입수 중」이나 「랭킹」 공개를 직접 켠 경우에만</strong> 아래 2-1의 요약 정보를 서버로 보내며, <strong>GPS 좌표와 이동 경로는 어떤 경우에도 서버로 보내지 않습니다.</strong></p>
+<p>WindLog(이하 "앱")는 윈드서핑 · 윈드포일 · 윙포일 · SUP · 서핑 등 수상 스포츠의 GPS 기록을 폰과 갤럭시 워치에서 측정·저장하는 앱입니다. 기록은 기록한 기기 안에 저장됩니다. 이용자가 <strong>「입수 중」이나 「랭킹」 공개를 직접 켠 경우에만</strong> 아래 2-1의 요약 정보를 서버로 보내며, <strong>GPS 좌표와 이동 경로는 어떤 경우에도 서버로 보내지 않습니다.</strong></p>
 
 <h2>1. 사용하는 기기 정보(권한)</h2>
 <ul>
@@ -42,6 +42,12 @@
   <li><strong>끄기·지우기</strong>: 설정 → 공개 · 별명에서 언제든 끌 수 있고, 「서버 기록 지우기」를 누르면 서버의 내 정보와 기록이 모두 삭제됩니다.</li>
 </ul>
 
+<h2>2-2. 폰 앱에서 예보와 지도를 볼 때</h2>
+<ul>
+  <li><b>예보</b>: 날씨 서비스 Open-Meteo 에 고른 스팟의 자리로 예보를 물어봅니다. 기록에 「그날 예보」를 붙일 때 목록에 없는 바다라면 약 10km 단위로 뭉뚱그린 자리로만 물어봅니다. 정확한 내 위치는 보내지 않습니다.</li>
+  <li><b>지도</b>: 지도 그림은 OpenStreetMap, 위성사진은 Esri 에서 받아 옵니다. 보고 있는 지도 범위의 그림을 요청하므로 그 범위와 인터넷 주소(IP)가 해당 서비스에 전달됩니다. 이동 경로는 보내지 않습니다.</li>
+  <li><b>자랑 카드 · GPX · 백업</b>: 이용자가 직접 보내기를 누른 경우에만 고른 앱으로 전달됩니다. GPX 에는 이동 경로가 들어 있습니다.</li>
+</ul>
 <h2>3. 제3자 제공 · 광고 · 분석</h2>
 <ul>
   <li>수집한 정보를 판매하거나 광고에 쓰지 않습니다. 서버 보관은 Supabase 에 위탁합니다.</li>

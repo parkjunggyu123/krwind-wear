@@ -42,3 +42,6 @@ object Places {
         return (near.firstOrNull { g in it.first.sports.split(' ') } ?: near.firstOrNull())?.first?.name
     }
 }
+
+/** 화면에 보여 줄 전체 목록 */
+val PLACE_LIST_PUBLIC: List<Place> get() = PLACE_LIST

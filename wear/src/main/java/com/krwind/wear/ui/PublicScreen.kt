@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,7 @@ import androidx.wear.input.RemoteInputIntentHelper
 import com.krwind.wear.data.Places
 import com.krwind.wear.net.Cloud
 import com.krwind.wear.net.CloudPrefs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 워치의 글자 입력 화면(키보드·음성)을 연다 */
@@ -128,6 +131,16 @@ fun PublicSettings(onBack: () -> Unit) {
     var msg by remember { mutableStateOf("") }
     var clubs by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
+
+    if (pairing) {
+        PairScreen { linked ->
+            pairing = false
+            if (linked) msg = "폰과 연결했어요"
+            rev++
+        }
+        return
+    }
 
     fun save(name: String = p.nickname, sail: String = p.sailNo, club: String = p.club) {
         msg = "저장 중…"
@@ -204,6 +217,7 @@ fun PublicSettings(onBack: () -> Unit) {
                 SettingRow("클럽", v.ifEmpty { "없음" }, on = v.isNotEmpty()) { clubs = true }
             }
         }
+        item { SettingRow("폰과 연결", "", on = false, note = "폰 앱에 숫자 6개를 넣어요") { pairing = true } }
         item {
             val has = remember(rev) { p.refreshToken.isNotEmpty() }
             SettingRow(
@@ -221,5 +235,57 @@ fun PublicSettings(onBack: () -> Unit) {
             }
         }
         item { SmallPill("‹ 설정", onClick = onBack) }
+    }
+}
+
+/** 폰 앱(내 정보 → 갤럭시 워치)에 넣을 6자리. 연결되면 저절로 닫힌다 */
+@Composable
+private fun PairScreen(onClose: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var code by remember { mutableStateOf("") }
+    var left by remember { mutableStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    var turn by remember { mutableStateOf(0) }
+    BackHandler { onClose(false) }
+    LaunchedEffect(turn) {
+        failed = false
+        code = ""
+        val before = Cloud.profile(context)?.optInt("devices") ?: 1
+        val c = Cloud.pairCode(context)
+        if (c == null) {
+            failed = true
+            return@LaunchedEffect
+        }
+        code = c.first
+        left = c.second
+        while (left > 0) {
+            delay(1000L)
+            left--
+            // 6초마다 폰에서 넣었는지 확인한다 (이 화면을 보는 동안만)
+            if (left % 6 == 0 && (Cloud.profile(context)?.optInt("devices") ?: 0) > before) {
+                onClose(true)
+                return@LaunchedEffect
+            }
+        }
+        failed = true
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxSize().background(KW.Black)
+    ) {
+        if (failed) {
+            WText(if (code.isEmpty()) "인터넷 연결을\n확인해 주세요" else "시간이 지났어요", size = 17.sp, weight = FontWeight.Black, maxLines = 2)
+            Spacer(Modifier.height(12.dp))
+            Choose("다시 하기", true) { turn++ }
+        } else {
+            WText("폰에 입력하세요", color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(4.dp))
+            WText(if (code.isEmpty()) "…" else code.take(3) + " " + code.drop(3), size = 40.sp, weight = FontWeight.Black)
+            Spacer(Modifier.height(4.dp))
+            WText(if (code.isEmpty()) "숫자를 받는 중" else "${left / 60}분 ${left % 60}초 남음", color = KW.TextMid, size = 13.sp, weight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            WText("폰 앱 → 내 정보\n→ 갤럭시 워치", color = KW.TextMid, size = 12.sp, weight = FontWeight.Bold, maxLines = 2)
+        }
     }
 }

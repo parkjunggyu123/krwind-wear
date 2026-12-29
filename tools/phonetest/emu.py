@@ -1,0 +1,68 @@
+"""가상 폰에서 진짜 앱을 켜 보는 시험: 폰만으로 기록 → 화면 끔 → 끝내기 → 그날 예보 · 입수 중 · 랭킹 → 서버 기록 지우기.
+위치는 실제 기록과 무관한 바다 위 자리(목록에 있는 스팟 앞바다)이고, 만든 별명과 기록은 끝에 지운다."""
+import json, math, os, subprocess as S, threading, time, random, urllib.request
+import websocket
+PKG = 'com.krwind.wear'; os.makedirs('out', exist_ok=True); LOG = []; bad = []
+def sh(*a, t=60):
+    try: return S.run(['adb', *a], capture_output=True, timeout=t).stdout.decode('utf-8', 'replace')
+    except S.TimeoutExpired: return ''
+def say(*a): m = ' '.join(map(str, a)); print(m, flush=True); LOG.append(m); open('out/report.txt', 'w').write('\n'.join(LOG))
+def ok(n, c, x=''): say('통과' if c else '실패!', n, '' if c else x); c or bad.append(n)
+k = [0]
+def shot(n): k[0] += 1; open(f'out/{k[0]:02d}-{n}.png', 'wb').write(S.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+W = [None, 0]
+def connect():
+    for _ in range(40):
+        pid = sh('shell', 'pidof', PKG).strip()
+        if pid:
+            sh('forward', 'tcp:9333', f'localabstract:webview_devtools_remote_{pid}')
+            try:
+                u = json.load(urllib.request.urlopen('http://127.0.0.1:9333/json', timeout=5)); W[0] = websocket.create_connection(u[0]['webSocketDebuggerUrl'], timeout=60, suppress_origin=True)
+                if js("!!document.querySelector('nav button')"): return True
+            except Exception: pass
+        time.sleep(2)
+    return False
+def js(e):
+    W[1] += 1; W[0].send(json.dumps(dict(id=W[1], method='Runtime.evaluate', params=dict(expression=e, awaitPromise=True, returnByValue=True))))
+    while True:
+        r = json.loads(W[0].recv())
+        if r.get('id') == W[1]:
+            if 'exceptionDetails' in r['result']: say('  화면 오류', json.dumps(r['result']['exceptionDetails'], ensure_ascii=False)[:300])
+            return r['result']['result'].get('value')
+def wait(e, t=30):
+    for _ in range(t):
+        if js(e): return True
+        time.sleep(1)
+    return False
+g = dict(on=True, v=7.5)
+def feed():
+    lat, lon, t0, h = 35.172, 129.211, time.time(), 1
+    while g['on']:
+        t = time.time(); d = g['v'] * (t - t0); t0 = t; lat -= d * .5 / 111320; lon += d * .866 / 91000
+        S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{g['v'] * 1.94:.2f}"], capture_output=True); time.sleep(.8)
+threading.Thread(target=feed, daemon=True).start()
+sh('shell', 'svc', 'wifi', 'enable'); sh('shell', 'svc', 'data', 'enable'); sh('logcat', '-c'); time.sleep(15)
+sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); ok('앱이 켜짐', connect()); time.sleep(4); shot('기록'); say('첫 화면:', js("document.querySelector('#view').innerText.slice(0,120)").replace('\n', ' / '))
+ok('종목 그림', js("(async()=>(await Promise.all(C.sports.map(s=>new Promise(r=>{const i=new Image();i.onload=()=>r(1);i.onerror=()=>r(0);i.src='/res/drawable/'+s.icon+'.png'})))).every(Boolean))()"))
+ok('입수 중 서버 연결', wait("/입수 중|안 타요/.test(document.querySelector('#lt').textContent)&&!/없어요|확인/.test(document.querySelector('#lt').textContent)", 20), js("document.querySelector('#lt').textContent"))
+js("go('wind')"); ok('실제 예보', wait("!!document.querySelector('[data-d]')", 30), js("document.querySelector('#view').innerText")); ok('물때 그래프', js("/만조/.test(document.querySelector('#wb').innerHTML)")); time.sleep(1); shot('바람')
+say('물때 숫자', js("mul(new Date())"), '음력', js("new Intl.DateTimeFormat('en-u-ca-dangi',{day:'numeric'}).format(new Date())"))
+js("go('live')"); time.sleep(6); shot('입수중'); ok('지도 조각', js("[...maps[0].img.values()].filter(i=>i.ok).length") > 0)
+js("go('rank')"); ok('랭킹 화면', wait("!/보는 중/.test(document.querySelector('#rl').innerText)")); shot('랭킹')
+name = '시험' + str(random.randint(1000, 9999)); r = js(f"(async()=>{{C.me=await call('share',{{live:true,rank:true}});const r=await call('profile',{{nick:'{name}',sail:'',club:''}});if(!r.error)C.me=r;return r.error||r.nick}})()"); ok('별명 저장', r == name, r)
+js("call('gearAdd',{sport:'Windfoil',field:'sail',num:'6.2',width:''})"); js("go('home');begin('Windfoil')"); time.sleep(6); shot('기록중-시작'); ok('기록 서비스', 'PhoneRecordingService' in sh('shell', 'dumpsys', 'activity', 'services', PKG)); ok('GPS 잡힘', wait('C.live.fix&&C.live.m>20', 40), js('JSON.stringify(C.live)')); shot('기록중')
+say('지금', js('JSON.stringify(C.live)')); ok('스팟 이름', js('C.live.spot').startswith('부산 송정') if js('C.live.spot') else False, js('C.live.spot'))
+sh('shell', 'input', 'keyevent', 'KEYCODE_SLEEP'); time.sleep(45); sh('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); sh('shell', 'wm', 'dismiss-keyguard'); time.sleep(3)
+s1, m1 = js('C.live.sec'), js('C.live.m'); ok('화면을 꺼도 이어짐', s1 > 50 and m1 > 250, (s1, m1)); say('시간·거리', s1, m1)
+L = js("open_('live_now').then(L=>JSON.stringify(L))"); ok('입수 중에 내가 보임', name in (L or ''), L); ok('서버에 좌표가 없음', '35.1' not in (L or '') and '129.' not in (L or ''))
+wait('C.live.sec>75', 40); js("call('pause')"); time.sleep(3); a = js('C.live.sec'); time.sleep(4); ok('멈추면 시간도 멈춤', js('C.live.sec') == a); js("call('resume')"); time.sleep(2); js("call('stop')")
+ok('저장되고 자세히 열림', wait("!!document.querySelector('[data-del]')", 40)); ok('장비 적힘', js("/6\\.2/.test(document.querySelector('.body').innerText)")); time.sleep(3); shot('자세히'); say('자세히:', js("document.querySelector('.big3').innerText").replace('\n', ' ')); ok('그날 예보 저장', js("!!(R[0].fc&&R[0].fc.w.length===24)"), js('JSON.stringify(R[0].meta)')); say('예보 줄:', js("document.querySelector('#fc').innerText.slice(0,60)").replace('\n', ' '))
+js("document.querySelector('#over').scrollTop=620"); time.sleep(1); shot('자세히-아래')
+q = "open_('live_now').then(L=>!L.some(x=>x.nickname==='%s'))" % name; ok('끝내면 입수 중에서 빠짐', wait(q, 40)); ok('랭킹에 올라감', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>L.some(x=>x.nickname==='%s'))" % name, 20))
+sh('shell', 'am', 'force-stop', PKG); time.sleep(2); sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); connect(); ok('껐다 켜도 기록이 있음', js('R.length') == 1); ok('예보도 남아 있음', js('!!R[0].fc'))
+js("begin('SUP')"); time.sleep(40); sh('shell', 'am', 'crash', PKG); time.sleep(3); sh('logcat', '-b', 'crash', '-c'); sh('shell', 'am', 'force-stop', PKG); sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); connect(); ok('갑자기 꺼진 기록 되살림', wait('R.length===2', 10), js('R.length'))
+i = js('R[0].id'); js(f"call('remove',{{id:'{i}'}})"); js('reload()'); ok('기록 지우기', js('R.length') == 1)
+r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)"); ok('틀린 연결 숫자', '달라요' in (r or ''), r)
+r = js("call('wipe').then(r=>r.error||'ok')"); ok('서버 기록 모두 지움', r == 'ok', r); ok('랭킹에서도 사라짐', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>!L.some(x=>x.nickname==='%s'))" % name, 20))
+sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '-s', '7', '1200', t=180); time.sleep(3); c = sh('logcat', '-d', '-b', 'crash'); ok('마구 눌러도 안 꺼짐', PKG not in c, c[:2500]); shot('마구누른뒤')
+g['on'] = False; open('out/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if 'WindLog' in l or 'chromium' in l or 'AndroidRuntime' in l)[-20000:]); say('실패', len(bad), bad)
