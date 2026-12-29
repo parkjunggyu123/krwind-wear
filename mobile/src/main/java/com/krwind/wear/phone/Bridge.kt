@@ -150,8 +150,9 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
                 .put("paddle", Sports.isPaddle(s.key)).put("surf", Sports.isSurfWave(s.key)).put("icon", a.resources.getResourceEntryName(s.iconRes))
         )
         val places = JSONArray()
+        // lat·lon 은 예보를 받는 앞바다, mlat·mlon 은 지도에 찍는 클럽·스팟 자리
         for (p in PLACE_LIST_PUBLIC) places.put(
-            JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("sports", p.sports).put("country", p.country).put("region", p.region)
+            JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("mlat", p.lat).put("mlon", p.lon).put("sports", p.sports).put("country", p.country).put("region", p.region)
         )
         return JSONObject().put("version", BuildConfig.VERSION_NAME).put("sports", sports).put("places", places).put("clubs", JSONArray(Places.clubs))
             .put("unit", prefs.unit).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value)
