@@ -80,7 +80,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
 
     /** 이번 기록에 쓰는 장비 — 첫 칸은 시작할 때 고른 것, 타는 중에 바꾸면 칸이 늘어난다 */
     @Volatile
-    private var gearLog: List<GearPart> = emptyList()
+    private var usedGear: List<GearPart> = emptyList()
 
     /** 배터리 측정 — 30초마다 확인하고 숫자가 바뀔 때만 적는다 */
     private val batteryLog = java.util.Collections.synchronizedList(ArrayList<Pair<Long, Int>>())
@@ -149,7 +149,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             alwaysOn = prefs.screenAlwaysOn,
             log = log
         )
-        return copy(gear = gearLog.firstOrNull()?.gear?.ifEmpty { null }, battery = battery, gearLog = gearLog.takeIf { it.size > 1 }.orEmpty())
+        return copy(gear = usedGear.firstOrNull()?.gear?.ifEmpty { null }, battery = battery, gearLog = usedGear.takeIf { it.size > 1 }.orEmpty())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -190,7 +190,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private fun startRecording(sportKey: String?) {
         if (recording) return
         val sp = Sports.byKey(sportKey ?: prefs.lastSport)
-        gearLog = listOf(GearPart(System.currentTimeMillis(), prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }))
+        usedGear = listOf(GearPart(System.currentTimeMillis(), prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }))
         sport = sp
         val pbAtStart = prefs.getPb(sp.key)
         val tr = LiveSessionTracker(
@@ -274,10 +274,10 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private fun changeGear() {
         val sp = sport ?: return
         if (!recording) return
-        val old = gearLog.lastOrNull()?.gear.orEmpty()
+        val old = usedGear.lastOrNull()?.gear.orEmpty()
         val now = prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }
         if (old == now) return
-        gearLog = GearLog.change(gearLog, System.currentTimeMillis(), now)
+        usedGear = GearLog.change(usedGear, System.currentTimeMillis(), now)
         val key = Gear.KEYS.firstOrNull { old[it].orEmpty() != now[it].orEmpty() && !now[it].isNullOrEmpty() }
         val text = if (key == null) "장비 바꿈" else "→ " + Gear.named(key, now.getValue(key))
         RecordingStateHolder.update { it.copy(buzzText = text, lastBuzzIsPb = true, lastBuzzSeq = SystemClock.elapsedRealtime()) }

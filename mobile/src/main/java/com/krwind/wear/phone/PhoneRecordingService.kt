@@ -54,7 +54,7 @@ class PhoneRecordingService : Service() {
     private lateinit var feed: LocationFeed
     private var wakeLock: PowerManager.WakeLock? = null
     /** 쓰는 장비. 타는 중에 바꾸면 칸이 늘어난다 */
-    @Volatile private var gearLog: List<GearPart> = emptyList()
+    @Volatile private var usedGear: List<GearPart> = emptyList()
 
     @Volatile private var tracker: LiveSessionTracker? = null
     @Volatile private var spot: String? = null
@@ -103,7 +103,7 @@ class PhoneRecordingService : Service() {
         // 등록한 내 장비가 있을 때만 적는다 (안 쓴 장비를 지어내지 않는다)
         val tr = LiveSessionTracker(sp.key, sp.koreanName, prefs.getPb(sp.key), prefs.buzzMinKts, prefs.autoTrimNote)
         startMs = System.currentTimeMillis()
-        gearLog = listOf(GearPart(startMs, if (prefs.hasOwnGear(sp.key)) prefs.gearFor(sp.key).filterValues { it.isNotEmpty() } else emptyMap()))
+        usedGear = listOf(GearPart(startMs, if (prefs.hasOwnGear(sp.key)) prefs.gearFor(sp.key).filterValues { it.isNotEmpty() } else emptyMap()))
         spot = null
         first = null
         saved = 0
@@ -191,14 +191,14 @@ class PhoneRecordingService : Service() {
         val use = if (log.isEmpty()) null else BatteryUse(
             log.first().second, log.last().second, (SystemClock.elapsedRealtime() - batteryStartMs) / 1000L, batteryCharged, false, log
         )
-        return copy(gear = gearLog.firstOrNull()?.gear?.ifEmpty { null }, battery = use, gearLog = gearLog.takeIf { it.size > 1 }.orEmpty())
+        return copy(gear = usedGear.firstOrNull()?.gear?.ifEmpty { null }, battery = use, gearLog = usedGear.takeIf { it.size > 1 }.orEmpty())
     }
 
     /** 기록은 멈추지 않고 지금부터 새 장비로 적는다 */
     private fun changeGear(json: String?) {
         val tr = tracker ?: return
         val o = JSONObject(json ?: return)
-        gearLog = GearLog.change(gearLog, System.currentTimeMillis(), Gear.KEYS.associateWith { o.optString(it, "") })
+        usedGear = GearLog.change(usedGear, System.currentTimeMillis(), Gear.KEYS.associateWith { o.optString(it, "") })
         push()
         scope.launch { if (tracker === tr) checkpoint(tr) }
     }
@@ -284,7 +284,7 @@ class PhoneRecordingService : Service() {
             .put("lwave", s.longestWaveM).put("surf", s.surfSec).put("wave", s.inWave)
             .put("b2", num(b.best2sKts)).put("b5", num(b.best5sKts)).put("b10", num(b.best10sKts)).put("b20", num(b.best20sKts))
             .put("b100", num(b.best100mKts)).put("b500", num(b.best500mKts)).put("batt", synchronized(batteryLog) { batteryLog.lastOrNull()?.second } ?: 0)
-            .put("gear", JSONObject(gearLog.lastOrNull()?.gear ?: emptyMap<String, String>()))
+            .put("gear", JSONObject(usedGear.lastOrNull()?.gear ?: emptyMap<String, String>()))
             .put("bz", buzzSeq).put("bzPb", z?.isPb ?: false).put("bzKts", (z?.kts ?: 0f).toDouble())
     }
 
