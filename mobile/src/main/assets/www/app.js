@@ -355,7 +355,7 @@ async function saveLog(r, log, msg) {
 /* 구간마다 숫자를 낸다. 잘라 낸 앞뒤는 빼고, 구간 거리의 합은 전체 거리와 맞춘다 */
 function gearParts(r, pts, t0) {
   const log = logOf(r), at = p => { const t = t0 + p.t * 1000; let k = 0; while (k < log.length - 1 && t >= log[k + 1].t) k++; return k; }, P = log.map((x, i) => ({ i, gear: x.gear, pts: [], sec: 0, m: 0, max: 0, t: x.t }));
-  pts.forEach((p, i) => { const q = P[at(p)]; q.pts.push(p); q.max = Math.max(q.max, p.v); if (i) { const dt = p.t - pts[i - 1].t; q.m += haversineM(pts[i - 1].lat, pts[i - 1].lon, p.lat, p.lon); if (!(p.brk && dt > 60)) q.sec += dt; } });
+  pts.forEach((p, i) => { const q = P[at(p)]; q.pts.push(p); q.max = Math.max(q.max, p.v); if (i) { const dt = p.t - pts[i - 1].t; q.m += haversineM(pts[i - 1].lat, pts[i - 1].lon, p.lat, p.lon); if (!p.brk) q.sec += dt; } });
   const sum = P.reduce((a, q) => a + q.m, 0), k = sum > 1 && r.m > 0 ? r.m / sum : 1, L = P.filter(q => q.pts.length > 1), ks = G3.map(f => f[0]).filter(k2 => new Set(L.map(q => q.gear[k2] || '')).size > 1);
   for (const q of L) { q.m *= k; if (r.max > 0) q.max = Math.min(q.max, r.max); q.foil = q.sec ? Math.min(100, Math.round(foilAnalysis(q.pts).sec / q.sec * 100)) : 0; const n = gearBits(q.gear, ks); q.name = n[0] || '장비 안 적음'; q.more = n.slice(1).join(' · '); }
   return L;
