@@ -18,6 +18,7 @@ import com.krwind.wear.data.Gear
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.Sports
 import com.krwind.wear.net.Cloud
+import com.krwind.wear.sync.PhoneSync
 import com.krwind.wear.service.RecordingStateHolder
 import com.krwind.wear.ui.GearScreen
 import com.krwind.wear.ui.GpsReadyScreen
@@ -98,6 +99,14 @@ fun KrWindApp(openRecordingRequest: StateFlow<Long> = NoOpenRequest) {
         if (!RecordingStateHolder.state.value.recording) {
             RecordingStateHolder.update { it.copy(savedMessage = "끊긴 기록을 복구했어요 · " + back.sportName) }
             screen = SCR_HISTORY
+        }
+    }
+
+    // 아직 폰으로 못 넘긴 기록 넘기기 · 전에 올린 기록에 10초 최고 채우기(한 번)
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            if (!RecordingStateHolder.state.value.recording) PhoneSync.later(context)
+            Cloud.fillSpeeds(context, SessionStorage.loadIndex(context))
         }
     }
 

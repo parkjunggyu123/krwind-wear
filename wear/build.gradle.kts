@@ -17,8 +17,8 @@ android {
     defaultConfig {
         minSdk = 30          // Wear OS 3.0+ (Galaxy Watch 4 / 5 / 6 / 7 / 8 / Ultra)
         targetSdk = 35
-        versionCode = 1005   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
-        versionName = "1.14.0"
+        versionCode = 1006   // 워치 대역 1000~ (폰은 100~999). 올릴 때마다 +1
+        versionName = "1.15.0"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
 
@@ -87,6 +87,8 @@ dependencies {
 
     // Real GPS: FusedLocationProviderClient (LocationRequest.Builder, Priority)
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // 워치 기록을 폰으로 옮기기 (워치 ↔ 폰 연결)
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
 
     // 시계 화면의 '진행 중' 표시 (Ongoing Activity)
     implementation("androidx.wear:wear-ongoing:1.0.0")

@@ -32,6 +32,7 @@ import com.krwind.wear.net.Cloud
 import com.krwind.wear.phone.Bridge
 import com.krwind.wear.phone.PhoneRecordingService
 import com.krwind.wear.phone.PhoneStore
+import com.krwind.wear.phone.WatchInbox
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,8 +76,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SessionStorage.maxIndex = 5000
-        SessionStorage.creator = "WindLog Phone"
+        PhoneStore.setup()
         PhoneStore.loadExtra(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -133,10 +133,17 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.IO) { SessionStorage.recoverInterrupted(this@MainActivity) }
             web.loadUrl("https://$HOST/assets/www/index.html")
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { WatchInbox.count.collect { js("window.WL&&WL.synced($it)") } }
+                launch(Dispatchers.IO) { WatchInbox.collect(this@MainActivity) }
                 PhoneRecordingService.live.collect { js("window.WL&&WL.live($it)") }
             }
         }
         if (CloudPrefs(this).sharing) Cloud.wake(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val app = applicationContext
+            // 자른 기록은 저장된 10초 최고가 자르기 전 값이라 채우지 않는다. 워치에서 온 것은 워치가 채운다
+            Cloud.fillSpeeds(app, SessionStorage.loadIndex(app).filter { PhoneStore.meta(app, it.id).let { m -> !m.has("trim") && !m.has("watch") } })
+        }
     }
 
     override fun onDestroy() {

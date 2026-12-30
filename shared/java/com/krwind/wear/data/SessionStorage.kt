@@ -93,6 +93,24 @@ object SessionStorage {
         return add.size
     }
 
+    /** 워치에서 온 기록 하나를 [id] 로 넣는다. 이미 있으면 null */
+    @Synchronized
+    fun importOne(context: Context, o: JSONObject, gpx: ByteArray, id: String): SessionSummary? {
+        val s = fromJson(o).copy(id = id, gpxFileName = "$id.gpx")
+        val index = loadIndex(context)
+        if (index.any { it.id == id }) return null
+        val d = dir(context)
+        val tmp = File(d, "$id.gpx.tmp")
+        tmp.writeBytes(gpx)
+        val f = File(d, s.gpxFileName)
+        if (!tmp.renameTo(f)) {
+            f.writeBytes(gpx)
+            tmp.delete()
+        }
+        writeIndex(d, (index + s).sortedByDescending { it.startTs }.take(maxIndex))
+        return s
+    }
+
     private fun writeIndex(d: File, index: List<SessionSummary>) {
 
         val arr = JSONArray()

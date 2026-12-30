@@ -17,8 +17,8 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 36       // Play 2026-08-31 부터 폰 앱은 36 이상 필수 (워치는 35)
-        versionCode = 114    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
-        versionName = "0.6.0"
+        versionCode = 115    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
+        versionName = "0.7.0"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
     }
@@ -50,5 +50,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // 워치 기록을 폰으로 옮기기 (워치 ↔ 폰 연결)
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

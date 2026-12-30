@@ -31,6 +31,11 @@ class CloudPrefs(context: Context) {
         get() = sp.getBoolean("share_dirty", false)
         set(v) = sp.edit().putBoolean("share_dirty", v).apply()
 
+    /** 전에 올린 기록에 10초 최고를 채웠으면 true (v0.7.0 · 워치 v1.15.0 에서 한 번) */
+    var speedsFilled: Boolean
+        get() = sp.getBoolean("speeds_filled", false)
+        set(v) = sp.edit().putBoolean("speeds_filled", v).apply()
+
     val nickname: String get() = sp.getString("nickname", "") ?: ""
     val sailNo: String get() = sp.getString("sail_no", "") ?: ""
     val club: String get() = sp.getString("club", "") ?: ""

@@ -197,7 +197,7 @@ fun PublicSettings(onBack: () -> Unit) {
         }
         item {
             val on = remember(rev) { p.shareRank }
-            SettingRow("랭킹 공개", if (on) "켜짐" else "꺼짐", on = on, note = "거리·시간·최고 속도") {
+            SettingRow("랭킹 공개", if (on) "켜짐" else "꺼짐", on = on, note = "거리·시간·속도") {
                 Cloud.setShare(context, p.shareLive, !on)
                 rev++
             }

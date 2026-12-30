@@ -4,6 +4,7 @@ import android.webkit.JavascriptInterface
 import com.krwind.wear.BuildConfig
 import com.krwind.wear.MainActivity
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.BestSpeeds
 import com.krwind.wear.data.Gear
 import com.krwind.wear.data.GearLog
 import com.krwind.wear.data.OwnGear
@@ -100,16 +101,20 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             val s = SessionStorage.loadIndex(a).first { it.id == id }
             val n = if (t == null) s else s.copy(
                 startTs = t.getLong("startTs"), elapsedSec = t.getLong("sec"), distM = t.getDouble("m"),
-                maxKts = t.getDouble("max").toFloat(), trimSuggested = t.optBoolean("car")
+                maxKts = t.getDouble("max").toFloat(), trimSuggested = t.optBoolean("car"),
+                best = BestSpeeds(best2sKts = kts(t, "b2"), best5sKts = kts(t, "b5"), best10sKts = kts(t, "b10"))
             )
-            Cloud.replaced(a, n, PhoneStore.meta(a, id).optString("spot").ifEmpty { null })
+            val m0 = PhoneStore.meta(a, id)
+            Cloud.replaced(a, n, m0.optString("spot").ifEmpty { null }, m0.optString("cid").ifEmpty { null })
             true
         }
         "remove" -> {
             val id = o.getString("id")
             val s = SessionStorage.loadIndex(a).first { it.id == id }
+            val cid = PhoneStore.meta(a, id).optString("cid").ifEmpty { null }
             SessionStorage.delete(a, id)
-            Cloud.removed(a, id, s.startTs)
+            WatchInbox.forget(a, id)
+            Cloud.removed(a, id, s.startTs, cid)
             true
         }
         "start" -> a.startRecording(o.getString("sport"))
@@ -142,6 +147,10 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             val a1 = o.getJSONArray("ids")
             PhoneStore.setForecastModels(a, List(a1.length()) { a1.getString(it) }, o.getString("name"))
         }
+        // 워치에 있는 기록 가져오기: 이어진 워치 수와 바로 받은 개수
+        "watchPull" -> JSONObject().put("n", WatchInbox.collect(a)).put("nodes", WatchInbox.ask(a))
+        // 가상 폰 시험용: 워치가 보낸 것처럼 넣어 본다
+        "watchTest" -> BuildConfig.DEBUG && WatchInbox.save(a, o.getString("id"), o.getString("summary"), o.getString("gpx").toByteArray(), o.optString("cid"))
         "unit" -> prefs.unit = o.getString("v")
         "buzz" -> prefs.buzzOn = o.getBoolean("on")
         "gpx" -> a.shareGpx(o.getString("id"))
@@ -151,6 +160,8 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "exit" -> a.runOnUiThread { a.moveTaskToBack(true) }
         else -> null
     }.let { if (it == Unit) true else it }
+
+    private fun kts(o: JSONObject, k: String): Float? = if (o.has(k) && !o.isNull(k)) o.getDouble(k).toFloat() else null
 
     private fun result(e: String?): JSONObject = me().put("error", e)
 

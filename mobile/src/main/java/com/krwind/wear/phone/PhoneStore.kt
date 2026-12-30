@@ -22,6 +22,12 @@ import java.util.zip.ZipOutputStream
 object PhoneStore {
     private val LOCK = Any()
 
+    /** 폰에서 기록을 쓰기 전에. 워치 기록이 와서 화면 없이 깨어났을 때도 목록이 잘리지 않게 한다 */
+    fun setup() {
+        SessionStorage.maxIndex = 5000
+        SessionStorage.creator = "WindLog Phone"
+    }
+
     private fun file(context: Context, id: String) = File(SessionStorage.dir(context), "$id.meta.json")
 
     fun meta(context: Context, id: String): JSONObject = synchronized(LOCK) {

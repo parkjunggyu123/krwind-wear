@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,7 +28,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 윈드로그 공통 서버 (입수 중 · 마일리지 랭킹).
  *  - 기록 하나에 시작 한 번, 종료 한 번만 보낸다. 기록하는 동안에는 통신하지 않는다(배터리).
- *  - 보내는 것: 별명 · 세일넘버 · 클럽 · 종목 · 스팟 이름 · 시각 · 거리 · 시간 · 최고 속도.
+ *  - 보내는 것: 별명 · 세일넘버 · 클럽 · 종목 · 스팟 이름 · 시각 · 거리 · 시간 · 최고 속도 · 2초·5초·10초 최고.
  *  - 좌표와 이동 경로는 어디에서도 보내지 않는다. 심박도 보내지 않는다.
  *  - 공개를 켜지 않은 사람은 서버에 접속하지 않는다.
  */
@@ -60,23 +61,47 @@ object Cloud {
         val minutes = (s.elapsedSec / 60L).toInt()
         if (s.trimSuggested || kmh > MAX_KMH || minutes < 1 || s.distKm < 0.1) return null
         val end = maxOf(endMs, s.startTs + s.elapsedSec * 1000L)
+        val b = s.best.upTo(s.maxKts)
         return JSONObject().put("p_id", id).put("p_sport", s.sportKey).put("p_started", iso(s.startTs)).put("p_ended", iso(end))
             .put("p_dist_km", String.format(Locale.US, "%.2f", s.distKm).toDouble()).put("p_minutes", minutes)
             .put("p_max_kmh", String.format(Locale.US, "%.1f", kmh).toDouble()).putOpt("p_spot", spot)
+            .putOpt("p_best10", speed1(b.best10sKts)).putOpt("p_best5", speed1(b.best5sKts)).putOpt("p_best2", speed1(b.best2sKts))
     }
 
-    /** 폰에서 지운 기록을 랭킹에서도 뺀다. 서버를 쓴 적이 없으면 아무 일도 하지 않는다 */
-    fun removed(context: Context, sessionId: String, startMs: Long) {
+    private fun speed1(kts: Float?): Double? = kts?.takeIf { it > 0f && it.isFinite() }?.let { String.format(Locale.US, "%.1f", it * 1.852).toDouble() }
+
+    /** 전에 랭킹에 올린 내 기록에 10초 최고를 채운다 (한 번만). 서버에 없는 기록은 새로 올리지 않는다 */
+    fun fillSpeeds(context: Context, all: List<SessionSummary>) {
+        val p = CloudPrefs(context)
+        if (p.speedsFilled || p.refreshToken.isEmpty()) return
+        val list = fillList(all) { p.cloudId(it) }
+        if (list.length() > 0) enqueue(context, p, "fill_speeds", JSONObject().put("p_list", list), System.currentTimeMillis())
+        p.speedsFilled = true
+    }
+
+    internal fun fillList(all: List<SessionSummary>, cloudId: (String) -> String): JSONArray {
+        val out = JSONArray()
+        for (s in all.filter { !it.trimSuggested }.sortedByDescending { it.startTs }) {
+            if (out.length() >= 500) break
+            val b = s.best.upTo(s.maxKts)
+            val b10 = speed1(b.best10sKts) ?: continue
+            out.put(JSONObject().put("id", cloudId(s.id)).put("b10", b10).putOpt("b5", speed1(b.best5sKts)).putOpt("b2", speed1(b.best2sKts)))
+        }
+        return out
+    }
+
+    /** 폰에서 지운 기록을 랭킹에서도 뺀다. [cloudId] 는 워치에서 온 기록이 이미 올라간 번호. 서버를 쓴 적이 없으면 아무 일도 하지 않는다 */
+    fun removed(context: Context, sessionId: String, startMs: Long, cloudId: String? = null) {
         val p = CloudPrefs(context)
         if (p.refreshToken.isEmpty()) return
-        enqueue(context, p, "delete_session", JSONObject().put("p_id", p.cloudId(sessionId)), startMs)
+        enqueue(context, p, "delete_session", JSONObject().put("p_id", cloudId ?: p.cloudId(sessionId)), startMs)
     }
 
     /** 폰에서 기록을 다듬은 뒤(차 이동 자르기): 예전 것을 빼고 다듬은 값으로 다시 올린다 */
-    fun replaced(context: Context, s: SessionSummary, spot: String?) {
+    fun replaced(context: Context, s: SessionSummary, spot: String?, cloudId: String? = null) {
         val p = CloudPrefs(context)
         if (!p.shareRank) return
-        val id = p.cloudId(s.id)
+        val id = cloudId ?: p.cloudId(s.id)
         enqueue(context, p, "delete_session", JSONObject().put("p_id", id), s.startTs)
         finishBody(id, s, s.startTs + s.elapsedSec * 1000L, spot)?.let { enqueue(context, p, "finish_session", it, s.startTs) }
     }

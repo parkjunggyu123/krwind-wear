@@ -41,6 +41,7 @@ import com.krwind.wear.gps.LocationFeed
 import com.krwind.wear.data.Sports
 import com.krwind.wear.gps.BuzzEvent
 import com.krwind.wear.gps.LiveSessionTracker
+import com.krwind.wear.sync.PhoneSync
 import com.krwind.wear.util.Buzz
 import com.krwind.wear.util.Format
 import kotlinx.coroutines.CoroutineScope
@@ -331,6 +332,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             if (saved || !(hasTrack || hasStrokes)) {
                 SessionStorage.clearCheckpoint(applicationContext, summary.id)
             }
+            if (saved) PhoneSync.later(applicationContext)
             val msg = when {
                 saved -> "저장 완료 · 최고 " + Format.speedText(summary.maxKts, prefs.unit) + " " + Format.unitLabel(prefs.unit)
                 !(hasTrack || hasStrokes) -> "GPS 기록이 없어 저장하지 않았어요"

@@ -3,6 +3,7 @@ package com.krwind.wear.net
 import com.krwind.wear.data.Places
 import com.krwind.wear.data.SessionSummary
 import com.krwind.wear.data.BestSpeeds
+import com.krwind.wear.data.WatchLink
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,28 @@ class CloudTest {
         assertEquals(20.0, b.getDouble("p_dist_km"), 0.001)
         assertEquals(55, b.getInt("p_minutes"))
         assertEquals(44.4, b.getDouble("p_max_kmh"), 0.001)
+    }
+
+    @Test
+    fun 구간_최고를_함께_보내고_최고_속도를_넘지_않는다() {
+        val s = summary().copy(best = BestSpeeds(best2sKts = 25f, best5sKts = 23f, best10sKts = 20f))
+        val b = Cloud.finishBody("id", s, 1_798_503_600_000L, null)!!
+        assertEquals(37.0, b.getDouble("p_best10"), 0.001)
+        assertEquals(42.6, b.getDouble("p_best5"), 0.001)
+        assertEquals(44.4, b.getDouble("p_best2"), 0.001)
+        val l = Cloud.fillList(listOf(s, summary(), s.copy(trimSuggested = true))) { "c-$it" }
+        assertEquals(1, l.length())
+        assertEquals("c-" + s.id, l.getJSONObject(0).getString("id"))
+        assertEquals(37.0, l.getJSONObject(0).getDouble("b10"), 0.001)
+    }
+
+    @Test
+    fun 폰으로_옮길_때_줄였다_풀어도_같다() {
+        val b = ByteArray(300_000) { (it * 7 % 251).toByte() }
+        assertTrue(WatchLink.unzip(WatchLink.zip(b)).contentEquals(b))
+        assertEquals("20261230-063518-Windfoil", WatchLink.idOf("/windlog/session/20261230-063518-Windfoil"))
+        assertNull(WatchLink.idOf("/windlog/session/"))
+        assertNull(WatchLink.idOf("/other/20261230"))
     }
 
     @Test
