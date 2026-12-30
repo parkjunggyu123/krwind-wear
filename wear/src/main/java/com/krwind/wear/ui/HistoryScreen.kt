@@ -99,6 +99,8 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onInner: (Boolean) -> Unit, 
             val saved = if (live.savedSessionId != null) sessions.firstOrNull { it.id == live.savedSessionId } else null
             if (saved != null) {
                 item { SavedSummaryCard(saved, unit) }
+                // 요약 카드가 길어지면 목록이 중간부터 보여서 따로 둔다
+                if (saved.gearLog.size > 1) item { Column(horizontalAlignment = Alignment.CenterHorizontally) { GearParts(saved, unit) } }
                 item { SendPill { sharing = saved } }
             } else if (live.savedMessage.isNotBlank()) {
                 item {
@@ -148,7 +150,7 @@ private fun GearParts(summary: SessionSummary, unit: String) {
     val log = summary.gearLog.takeIf { it.size > 1 } ?: return
     val names = remember(log) { GearLog.names(log) }
     val foil = Sports.byKey(summary.sportKey).foilSport && summary.sportKey != "Windsurf"
-    val top = log.maxOf { it.maxKts }
+    val best = log.indices.maxByOrNull { log[it].maxKts } ?: 0
     Spacer(Modifier.height(4.dp))
     HText("장비별 기록", color = KW.Teal, size = 14.sp, weight = FontWeight.Black)
     log.indices.chunked(2).forEach { row ->
@@ -160,7 +162,7 @@ private fun GearParts(summary: SessionSummary, unit: String) {
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(KW.Tile)
-                        .border(1.5.dp, if (x.maxKts == top && top > 0f) KW.Teal else KW.BorderSoft, RoundedCornerShape(14.dp))
+                        .border(1.5.dp, if (i == best) KW.Teal else KW.BorderSoft, RoundedCornerShape(14.dp))
                         .padding(vertical = 5.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -335,7 +337,6 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
                 weight = FontWeight.Bold
             )
         }
-        GearParts(summary, unit)
         BatteryLines(summary)
     }
 }
