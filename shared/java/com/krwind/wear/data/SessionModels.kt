@@ -72,7 +72,9 @@ data class SessionSummary(
     /** 이 기록에 쓴 장비 (예: sail=6.0, board=115L/72cm). 예전 기록에는 없다. */
     val gear: Map<String, String>? = null,
     /** 기록하는 동안의 배터리. 예전 기록에는 없다. */
-    val battery: BatteryUse? = null
+    val battery: BatteryUse? = null,
+    /** 타는 중에 장비를 바꿨을 때만: 구간마다 쓴 장비 (첫 칸 = [gear]). 안 바꿨거나 예전 기록이면 비어 있다. */
+    val gearLog: List<GearPart> = emptyList()
 ) {
     val distNm: Double get() = distM / 1852.0
     val distKm: Double get() = distM / 1000.0

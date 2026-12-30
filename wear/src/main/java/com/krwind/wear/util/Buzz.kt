@@ -17,6 +17,14 @@ object Buzz {
 
     private const val GAP_MS = 120L
 
+    /** 장비를 바꿨을 때처럼 확인용으로 짧게 한 번 */
+    fun tick(context: Context) {
+        try {
+            legacyVibrate(resolveVibrator(context) ?: return, 80L)
+        } catch (_: Exception) {
+        }
+    }
+
     fun vibrate(context: Context, prefs: AppPrefs) {
         val v: Vibrator? = resolveVibrator(context)
         if (v == null || !v.hasVibrator()) return

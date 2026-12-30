@@ -21,6 +21,9 @@ import com.krwind.wear.MainActivity
 import com.krwind.wear.R
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.BatteryUse
+import com.krwind.wear.data.Gear
+import com.krwind.wear.data.GearLog
+import com.krwind.wear.data.GearPart
 import com.krwind.wear.data.Places
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.SessionSummary
@@ -50,7 +53,8 @@ class PhoneRecordingService : Service() {
     private lateinit var prefs: AppPrefs
     private lateinit var feed: LocationFeed
     private var wakeLock: PowerManager.WakeLock? = null
-    private var gear: Map<String, String>? = null
+    /** 쓰는 장비. 타는 중에 바꾸면 칸이 늘어난다 */
+    @Volatile private var gearLog: List<GearPart> = emptyList()
 
     @Volatile private var tracker: LiveSessionTracker? = null
     @Volatile private var spot: String? = null
@@ -80,6 +84,7 @@ class PhoneRecordingService : Service() {
             PAUSE -> tracker?.let { if (!it.paused) it.pause(); push() }
             RESUME -> tracker?.let { if (it.paused) it.resume(); push() }
             STOP -> finish()
+            GEAR -> changeGear(intent.getStringExtra("gear"))
             else -> if (tracker == null) stopSelf()
         }
         return START_NOT_STICKY
@@ -96,9 +101,9 @@ class PhoneRecordingService : Service() {
             return
         }
         // 등록한 내 장비가 있을 때만 적는다 (안 쓴 장비를 지어내지 않는다)
-        gear = if (prefs.hasOwnGear(sp.key)) prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }.ifEmpty { null } else null
         val tr = LiveSessionTracker(sp.key, sp.koreanName, prefs.getPb(sp.key), prefs.buzzMinKts, prefs.autoTrimNote)
         startMs = System.currentTimeMillis()
+        gearLog = listOf(GearPart(startMs, if (prefs.hasOwnGear(sp.key)) prefs.gearFor(sp.key).filterValues { it.isNotEmpty() } else emptyMap()))
         spot = null
         first = null
         saved = 0
@@ -186,9 +191,19 @@ class PhoneRecordingService : Service() {
         val use = if (log.isEmpty()) null else BatteryUse(
             log.first().second, log.last().second, (SystemClock.elapsedRealtime() - batteryStartMs) / 1000L, batteryCharged, false, log
         )
-        return copy(gear = this@PhoneRecordingService.gear, battery = use)
+        return copy(gear = gearLog.firstOrNull()?.gear?.ifEmpty { null }, battery = use, gearLog = gearLog.takeIf { it.size > 1 }.orEmpty())
     }
 
+    /** 기록은 멈추지 않고 지금부터 새 장비로 적는다 */
+    private fun changeGear(json: String?) {
+        val tr = tracker ?: return
+        val o = JSONObject(json ?: return)
+        gearLog = GearLog.change(gearLog, System.currentTimeMillis(), Gear.KEYS.associateWith { o.optString(it, "") })
+        push()
+        scope.launch { if (tracker === tr) checkpoint(tr) }
+    }
+
+    @Synchronized
     private fun checkpoint(tr: LiveSessionTracker) {
         val fresh = tr.pointsSince(saved)
         if (SessionStorage.checkpoint(applicationContext, tr.buildSummary(final = false).withGear(), fresh)) saved += fresh.size
@@ -269,6 +284,7 @@ class PhoneRecordingService : Service() {
             .put("lwave", s.longestWaveM).put("surf", s.surfSec).put("wave", s.inWave)
             .put("b2", num(b.best2sKts)).put("b5", num(b.best5sKts)).put("b10", num(b.best10sKts)).put("b20", num(b.best20sKts))
             .put("b100", num(b.best100mKts)).put("b500", num(b.best500mKts)).put("batt", synchronized(batteryLog) { batteryLog.lastOrNull()?.second } ?: 0)
+            .put("gear", JSONObject(gearLog.lastOrNull()?.gear ?: emptyMap<String, String>()))
             .put("bz", buzzSeq).put("bzPb", z?.isPb ?: false).put("bzKts", (z?.kts ?: 0f).toDouble())
     }
 
@@ -303,14 +319,15 @@ class PhoneRecordingService : Service() {
         const val PAUSE = "com.krwind.wear.phone.PAUSE"
         const val RESUME = "com.krwind.wear.phone.RESUME"
         const val STOP = "com.krwind.wear.phone.STOP"
+        const val GEAR = "com.krwind.wear.phone.GEAR"
         private const val CHANNEL = "windlog_recording"
         private const val NOTIF = 4301
 
         /** 화면에 보여 줄 지금 상태 */
         val live = MutableStateFlow(JSONObject())
 
-        fun send(context: Context, action: String, sport: String? = null) {
-            val i = Intent(context, PhoneRecordingService::class.java).setAction(action).putExtra("sport", sport)
+        fun send(context: Context, action: String, sport: String? = null, gear: String? = null) {
+            val i = Intent(context, PhoneRecordingService::class.java).setAction(action).putExtra("sport", sport).putExtra("gear", gear)
             if (action == START) androidx.core.content.ContextCompat.startForegroundService(context, i) else context.startService(i)
         }
     }

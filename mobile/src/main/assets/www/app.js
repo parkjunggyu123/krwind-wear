@@ -50,7 +50,7 @@ const grp = k => /^(SUP|SUPFoil|Kayak|Surfski|Rowing)$/.test(k) ? 'sup' : /^(Sur
 /* 지금 타는 곳: 고른 곳 → 소속 클럽 → 즐겨찾기 순서. 스팟 목록과 지도가 여기를 중심으로 나온다 */
 const place = n => C.places.find(p => p.name === n);
 /* 하위 클럽(뚝섬 13호 등): 서버가 알려 준다. 소속과 클럽 랭킹에만 쓰고 지도·찾기에는 넣지 않는다 */
-const ro = w => { const c = w.charCodeAt(w.length - 1) - 44032, b = c >= 0 && c < 11172 ? c % 28 : 0; return w + (b && b !== 8 ? '으로' : '로'); };   // 울산으로 · 거제로
+const ro = w => { if (/[0-9A-Za-z)]$/.test(w)) return w + (/[036]$/.test(w) ? '으로' : '로'); const c = w.charCodeAt(w.length - 1) - 44032, b = c >= 0 && c < 11172 ? c % 28 : 0; return w + (b && b !== 8 ? '으로' : '로'); };   // 울산으로 · 거제로
 const subsOf = n => ls.get('wl_subs', []).filter(x => x.parent === n), subOf = n => ls.get('wl_subs', []).find(x => x.name === n);
 const clubBits = n => { const m = subOf(n) && /^(.*) \(([^()]+)\)$/.exec(n); return m ? [m[1], m[2]] : [n, '']; }, homeClub = () => { const x = subOf(C.me.club); return x ? x.parent : C.me.club; };
 const base = () => place(ls.get('wl_base')) || place(homeClub()) || place(favs()[0]) || C.places[0];
@@ -148,7 +148,7 @@ function mySports(first) {
 /* ───────── 1 기록 ───────── */
 const recCard = r => `<button class="card" data-rec="${esc(r.id)}" style="display:block;width:100%">
 <div class="row" style="padding:14px 16px 10px">${icon(r.sportKey)}<div class="f"><div style="font-size:17px;font-weight:800">${esc(r.sportName)} <span class="tag">폰</span></div><div class="g ell">${day(r.t)}${r.spot ? ' · ' + esc(r.spot) : ''}</div></div></div>
-${gearLine(r.gear) ? `<div class="ell" style="margin:0 16px 10px;padding:7px 12px;border-radius:12px;background:var(--bg);font-size:13px;font-weight:700;color:var(--navy)">${esc(gearLine(r.gear))}</div>` : ''}
+${gearHead(r) ? `<div class="ell" style="margin:0 16px 10px;padding:7px 12px;border-radius:12px;background:var(--bg);font-size:13px;font-weight:700;color:var(--navy)">${esc(gearHead(r))}</div>` : ''}
 <div class="t3 g" style="padding:0 16px 14px"><div>거리<br><b style="font-size:20px;color:var(--blue)">${km(r.m)} km</b></div><div>최고 속도<br><b style="font-size:20px;color:var(--org);white-space:nowrap">${spd(r.max)} <small>${U()}</small></b></div><div>시간<br><b style="font-size:20px;color:#15181c">${hms(r.sec)}</b></div></div></button>`;
 const P = {};
 P.home = () => {
@@ -210,6 +210,7 @@ function recScreen() {
   if (recD) return; while (stack.length) stack.pop(); shut(); const s = sport(C.live.sport), P3 = ['기본', '구간 최고', '전체'];
   recD = push(`<div class="rec"><div class="row" style="width:100%"><button class="mini" data-min style="background:#17323c;color:#fff">‹ 다른 화면</button><span class="f ell" id="r0" style="text-align:right;font-weight:800;color:#7ff3df"></span></div>
 <div class="rtab">${P3.map((t, i) => `<button data-pg="${i}">${t}</button>`).join('')}</div>
+<div id="gb" class="gb" hidden><div class="f"><small>지금 장비</small><b class="ell" id="gt"></b></div><button data-gc>장비 바꾸기</button></div>
 <div class="pgs" id="pgs"><section><div class="mid"><div id="r1" class="spd">0.0</div><div style="font-size:20px;font-weight:800;color:#a9c0c8">${U()}</div></div><div class="cells" id="rc"></div></section>
 <section><div class="now"><b data-now></b> ${U()}</div><div class="cells t">${['b2', 'b5', 'b10', 'b20', 'b100', 'b500'].map(k => mcell(k)).join('')}</div></section>
 <section><div class="now"><b data-now></b> ${U()}</div><div class="cells t">${metFor(s).filter(k => !/^b\d/.test(k)).map(k => mcell(k)).join('')}</div></section></div>
@@ -218,6 +219,15 @@ function recScreen() {
   const g = $('#pgs', recD), tabs = () => { const n = Math.round(g.scrollLeft / Math.max(1, g.clientWidth)); $$('[data-pg]', recD).forEach((b, i) => { b.classList.toggle('on', i === n); b.setAttribute('aria-pressed', i === n); }); };
   g.onscroll = tabs; $$('[data-pg]', recD).forEach(b => b.onclick = () => g.scrollTo({ left: b.dataset.pg * g.clientWidth, behavior: 'smooth' })); tabs();
   hold($('#hp', recD), () => call(C.live.paused ? 'resume' : 'pause')); hold($('#hs', recD), () => call('stop')); $('[data-min]', recD).onclick = pop; drawCells(); paintRec();
+  call('gearOf', { sport: s.key }).then(x => { if (!recD || !x.fields.length) return; $('#gb', recD).hidden = false; $('.rec', recD).classList.add('hasg'); $('[data-gc]', recD).onclick = changeGear; paintRec(); });
+}
+/* 타는 중에 장비 바꾸기: 기록은 그대로 이어지고, 누른 순간부터 새 장비로 적는다 */
+let gcAt = 0, gcText = '';
+function changeGear() {
+  const L = C.live, now = L.gear || {}, had = gearShort(now) !== '';
+  gearSheet({ sport: L.sport, gear: now, title: had ? '어떤 장비로 바꿨어요?' : '지금 타는 장비', sub: '기록은 멈추지 않고 그대로 이어져요', must: true, yes: g => { const d = gearDiff(now, g); return d ? ro(d) + (had ? ' 바꾸기' : ' 적기') : '바꾼 장비를 눌러 주세요'; }, done: async g => {
+    await call('gearChange', { sport: L.sport, gear: g }); shut(); gcText = had ? ro(gearDiff(now, g)) + ' 바꿨어요' : '장비를 적었어요'; gcAt = Date.now(); if (C.live.on) { C.live.gear = g; paintRec(); }
+  } });
 }
 function drawCells() {
   const s = sport(C.live.sport), c = cells(s); $('#rc', recD).innerHTML = c.map((k, i) => mcell(k, `data-slot="${i}"`)).join('');
@@ -228,7 +238,8 @@ function paintRec() {
   const L = C.live; if (!recD || !L.on) return; const s = sport(L.sport), now = L.paused ? '멈춤' : spd(L.kts);
   if (L.bz && L.bz !== bzSeq) { bzSeq = L.bz; bzAt = Date.now(); }
   $('#r0').textContent = s.name + (L.spot ? ' · ' + L.spot : ''); $('#r1').textContent = now; $$('[data-now]', recD).forEach(b => b.textContent = now);
-  const flash = bzAt && Date.now() - bzAt < 3000; $('#r2').className = flash ? 'bz' : ''; $('#r2').textContent = L.paused ? '' : !L.fix ? 'GPS 찾는 중 — 하늘이 보이는 곳으로' : L.lost ? 'GPS가 잠깐 끊겼어요' : flash ? `${L.bzPb ? '내 최고 기록!' : '새 최고!'} ${spd(L.bzKts)} ${U()}` : L.wave ? '파도 타는 중!' : L.max > L.pb && L.pb > 0 ? '내 최고 기록이에요!' : '';
+  $('#gt').textContent = gearShort(L.gear) || '아직 안 적었어요'; $('[data-gc]', recD).textContent = gearShort(L.gear) ? '장비 바꾸기' : '장비 적기'; const gc = Date.now() - gcAt < 3000;
+  const flash = bzAt && Date.now() - bzAt < 3000; $('#r2').className = gc || flash ? 'bz' : ''; $('#r2').textContent = gc ? gcText : L.paused ? '' : !L.fix ? 'GPS 찾는 중 — 하늘이 보이는 곳으로' : L.lost ? 'GPS가 잠깐 끊겼어요' : flash ? `${L.bzPb ? '내 최고 기록!' : '새 최고!'} ${spd(L.bzKts)} ${U()}` : L.wave ? '파도 타는 중!' : L.max > L.pb && L.pb > 0 ? '내 최고 기록이에요!' : '';
   $$('[data-mk]', recD).forEach(e => { const m = MET[e.dataset.mk]; e.firstChild.textContent = typeof m[0] === 'string' ? m[0] : m[0](); e.lastChild.textContent = m[1](L); });
   $('#hp span').textContent = L.paused ? '이어서 타기' : '잠깐 멈춤'; $('#hp').classList.toggle('play', !!L.paused);
 }
@@ -239,10 +250,10 @@ const TCOL = ['#187a45', '#8a6200', '#c4500c', '#c02a21'];
 function levels(max) { const k = kmh(max); return k >= 33 ? LV : k < 6 ? [2, 4, 6] : [.55, .75, .9].map(x => Math.round(k * x)); }
 async function detail(id) {
   const r = R.find(x => x.id === id); if (!r) return; const lv = levels(r.max), lvl = v => { const k = kmh(v); return k < lv[0] ? 0 : k < lv[1] ? 1 : k < lv[2] ? 2 : 3; }, u = x => C.unit === 'kmh' ? x : +(x / 1.852).toFixed(lv[2] < 20 ? 1 : 0);
-  let kind = ls.get('wl_map', 'sat'), map, playing = 0; const s = sport(r.sportKey);
+  let kind = ls.get('wl_map', 'sat'), map, playing = 0; const s = sport(r.sportKey), many = logOf(r).length > 1;
   const d = push(`<div class="map" style="height:316px" id="dm"><button class="round" data-back aria-label="뒤로" style="position:absolute;left:14px;top:14px;z-index:1">${ic('back')}</button><div class="two" style="z-index:1"><button data-k="road">지도</button><button data-k="sat">위성</button></div><div style="position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:1"><button class="round" data-card aria-label="자랑 카드">${ic('share')}</button><button class="round" data-full aria-label="지도 크게 보기">${ic('full')}</button></div><div class="legend">${COL.map((c, i) => `<span><i style="background:${c}"></i>${i ? u(lv[i - 1]) + '~' : '~' + u(lv[0])}${i === 3 ? ' ' + U() : ''}</span>`).join('')}</div></div>
 <div class="body"><div class="row">${icon(r.sportKey)}<div class="f"><h1 style="font-size:22px;line-height:1.2;font-weight:900;color:var(--navy)">${esc(r.sportName)}</h1><div class="g" style="font-size:14px">${day(r.t)} ${clock(r.t)}${r.spot ? ' · ' + esc(r.spot) : ''}</div></div></div>
-<div class="card row" style="padding:4px 4px 4px 14px;border-radius:16px"><span class="f" style="font-size:14px;font-weight:700;color:var(--navy)">${esc(gearLine(r.gear)) || '<span class="g">장비를 적어 두면 비교하기 좋아요</span>'}</span><button class="mini" data-ge>${gearLine(r.gear) ? '고치기' : '넣기'}</button></div>
+<div class="card row" style="padding:4px 4px 4px 14px;border-radius:16px"><span class="f" style="font-size:14px;font-weight:700;color:var(--navy)">${esc(gearHead(r)) || '<span class="g">장비를 적어 두면 비교하기 좋아요</span>'}</span>${many ? '<span style="height:44px"></span>' : `<button class="mini" data-ge>${gearLine(r.gear) ? '고치기' : '넣기'}</button>`}</div>
 <div id="dx"><div class="card empty">기록을 읽는 중</div></div></div>`, () => { cancelAnimationFrame(playing); if (map) map.free(); });
   d.dataset.detail = id;
   const tr = await call('track', { id }); if (!d.isConnected) return;
@@ -257,7 +268,7 @@ async function detail(id) {
     const a = q[at]; g.beginPath(); g.arc(a[0], a[1], 8, 0, 7); g.fillStyle = '#12354b'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
   } }); map.fit(box); const kinds = () => $$('[data-k]', d).forEach(b => { b.classList.toggle('on', b.dataset.k === kind); b.onclick = () => { kind = b.dataset.k; ls.set('wl_map', kind); map.set(kind); kinds(); }; }); kinds();
   const big = $('[data-full]', d); big.onclick = () => { const e = $('#dm', d), on = e.style.height === '316px'; e.style.height = on ? (innerHeight - 20) + 'px' : '316px'; $('#over').scrollTop = 0; big.classList.toggle('sel', on); setTimeout(() => map.fit(box), 60); };
-  $('[data-ge]', d).onclick = () => gearOfRecord(r); $('[data-card]', d).onclick = () => card(r, pts, lvl);
+  if (!many) $('[data-ge]', d).onclick = () => gearOfRecord(r); $('[data-card]', d).onclick = () => card(r, pts, lvl);
 
   const fo = foilAnalysis(pts), hrs = pts.filter(p => p.hr), hr = hrs.length ? { lo: Math.min(...hrs.map(p => p.hr)), hi: Math.max(...hrs.map(p => p.hr)), av: Math.round(hrs.reduce((a, p) => a + p.hr, 0) / hrs.length) } : null, avg = r.m / Math.max(1, r.sec) * KTS_FROM_MS;
   const calc = bestSpeeds(pts), b = r.trim ? calc : { ...calc, ...Object.fromEntries(Object.keys(calc).filter(k => r[k] != null).map(k => [k, r[k]])) };
@@ -269,11 +280,18 @@ async function detail(id) {
   const N = 110, bins = Array(N).fill(0); pts.forEach(p => { const i = Math.min(N - 1, (p.t - T0) / Math.max(1, T) * N | 0); bins[i] = Math.max(bins[i], p.v); }); if (pts.length < N * 3) bins.forEach((v, i) => { if (!v && i) bins[i] = bins[i - 1]; }); const mx = Math.max(...bins, 1);
   const spT = (l, v) => v == null ? tile(l, '–', '', '#8a93a0') : tile(l, spd(v), U(), TCOL[lvl(v)]); const three = [spT('2초', b.best2sKts), spT('5초', b.best5sKts), spT('10초', b.best10sKts), spT('20초', b.best20sKts), spT('100 m', b.best100mKts), spT('500 m', b.best500mKts), b.best1hKts == null ? '' : spT('1시간', b.best1hKts)].filter(Boolean);
   let turns = ''; if (['Windfoil', 'Windsurf', 'Wingfoil', 'Kite', 'Kitefoil', 'Parawing'].includes(r.sportKey)) { const D = gtDetectTurns(pts, pts.map(p => p.v)), fd = r.fc && r.fc.d && r.fc.d[new Date(r.t).getHours()]; gtClassify(D.turns, fd ?? D.autoDeg); const line = (n, k, c) => { const L = D.turns.filter(x => x.kind === k), ok = L.filter(x => x.ok).length; return L.length ? `<div class="row" style="margin-top:10px"><b style="width:46px">${n}</b><div class="bar f" style="height:14px;border-radius:7px;margin:0"><i style="height:14px;border-radius:7px;width:${ok / L.length * 100}%;background:${c}"></i></div><b style="width:94px;text-align:right;font-weight:800">${L.length}번 중 ${ok}번</b></div>` : ''; }; const h = line('자이브', 'gybe', 'var(--teal)') + line('태킹', 'tack', '#e8a400'); turns = sec('방향 바꾸기', h || '<p class="g">자이브·태킹을 하면 몇 번 성공했는지 나와요</p>', '속도를 지키며 돌기'); }
+  const bars = bins.map((v, i) => `<rect x="${i * 3}" y="${80 - v / mx * 72}" width="2.400" height="${v / mx * 72}" fill="${COL[lvl(v)]}"/>`).join(''), svg0 = `<svg width="100%" height="92" viewBox="0 0 330 88" preserveAspectRatio="none" style="display:block"><path d="M0 81H330" stroke="#c9d2dd" stroke-width="1.500"/>${bars}</svg>`;
+  const fields = (await call('gearOf', { sport: r.sportKey })).fields; if (!d.isConnected) return; const canGear = fields.length && T > 180, parts = gearParts(r, pts, tr.t0), LG = logOf(r), marks = LG.slice(1).map(x => ((x.t - tr.t0) / 1000 - T0) / Math.max(1, T) * 330).filter(x => x > 1 && x < 329);
+  const partsCard = () => {
+    const best = parts.reduce((a, q) => q.max > a.max ? q : a), o = parts.length === 2 ? parts.find(q => q !== best) : null, gap = o && o.sec >= 60 && best.sec >= 60 ? (C.unit === 'kmh' ? kmh(best.max - o.max) : best.max - o.max) : 0, len = x => x < 60 ? Math.round(x) + '초' : Math.round(x / 60) + '분', line = (l, v, u, c) => `<div class="sb" style="align-items:baseline;padding:2px 0"><span class="g">${l}</span><b style="font-size:17px;font-weight:900;white-space:nowrap;color:${c}">${v}<small style="font-size:12px"> ${u}</small></b></div>`;
+    return `<section class="card p"><h2 class="h2" style="margin-bottom:10px">장비별 기록</h2><div class="gp">${parts.map((q, i) => `<button data-gp="${q.i}" class="${q === best ? 'on' : ''}" aria-label="${esc(q.name)} 장비 고치기"><span class="row" style="gap:7px"><i>${i + 1}</i><b class="ell" style="font-size:18px;font-weight:900;color:var(--navy)">${esc(q.name)}</b></span>${q.more ? `<span class="g ell" style="display:block">${esc(q.more)}</span>` : ''}<span class="g" style="display:block;margin:1px 0 6px">${i ? '그다음' : '처음'} ${len(q.sec)}</span>${line('최고', spd(q.max), U(), 'var(--org)')}${line('평균', spd(q.sec ? q.m / q.sec * KTS_FROM_MS : 0), U(), 'var(--navy)')}${line('거리', km(q.m), 'km', 'var(--blue)')}${s.foil ? line('포일링', q.foil, '%', 'var(--teal2)') : ''}</button>`).join('')}</div>${gap >= .1 ? `<p style="margin-top:11px;font-size:15px;font-weight:800;color:var(--teal2)">${esc(ro(best.name))} 탈 때 최고 속도가 ${gap.toFixed(1)} ${U()} 더 빨랐어요</p>` : ''}${LG.slice(1).map((x, i) => `${LG.length > 2 ? `<div class="g" style="margin-top:10px;font-weight:800">${clock(x.t)} ${esc(gearDiff(LG[i].gear, x.gear))}</div>` : ''}<div class="row" style="gap:8px;margin-top:${LG.length > 2 ? 4 : 10}px"><button class="mini f" style="text-align:center" data-gm="${i + 1}">바꾼 순간 옮기기</button><button class="mini f" style="text-align:center;color:#b8262d" data-gr="${i + 1}">지우기</button></div>`).join('')}</section>`;
+  };
   const bat = r.battery, perH = bat && !bat.charged && bat.sec >= 600 ? Math.max(0, bat.start - bat.end) * 3600 / bat.sec : null;
   const car = !r.trim && r.trimSuggested && carCut(all);
   $('#dx', d).innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">${car ? `<div class="card p" style="background:#fff3dc"><b>차로 이동한 구간이 섞인 것 같아요</b><p class="g" style="margin:3px 0 10px">빼면 거리와 최고 속도가 맞아지고 랭킹에도 올라가요</p><button class="btn main" data-car>차 이동 빼기</button></div>` : ''}
 ${r.m < 50 && !car ? '<div class="card p" style="background:#e3f4f4"><b>거의 움직이지 않은 기록이에요</b><p class="g" style="margin-top:3px">달리면 아래 칸이 모두 채워져요</p></div>' : ''}<div class="card p big3">${B('거리', km(r.m), 'km', 'var(--blue)')}${B('최고 속도', spd(r.max), U(), 'var(--org)')}${B('시간', tm(r.sec), '', '#15181c')}${B('평균 속도', spd(avg), U(), 'var(--navy)')}${more.slice(0, 2).join('')}</div>
-<div class="card p"><div class="sb"><h2 style="font-size:16px;font-weight:800">속도</h2><span style="font-size:14px;font-weight:800;color:var(--navy)" id="cv"></span></div><svg width="100%" height="88" viewBox="0 0 330 88" preserveAspectRatio="none" role="img" aria-label="시간에 따른 속도" style="display:block;margin-top:6px"><path d="M0 81H330" stroke="#c9d2dd" stroke-width="1.500"/>${bins.map((v, i) => `<rect x="${i * 3}" y="${80 - v / mx * 72}" width="2.400" height="${v / mx * 72}" fill="${COL[lvl(v)]}"/>`).join('')}<path id="cl" d="M0 0V86" stroke="#12354b" stroke-width="2.500"/></svg><div class="row" style="margin-top:8px"><button class="round" data-play aria-label="다시 보기" style="background:var(--navy);color:#fff"></button><input type="range" min="0" max="${pts.length - 1}" value="${at}" aria-label="시간"></div></div>
+${parts.length > 1 ? partsCard() : ''}
+<div class="card p"><div class="sb"><h2 style="font-size:16px;font-weight:800">속도</h2><span style="font-size:14px;font-weight:800;color:var(--navy)" id="cv"></span></div><svg width="100%" height="88" viewBox="0 0 330 88" preserveAspectRatio="none" role="img" aria-label="시간에 따른 속도" style="display:block;margin-top:6px"><path d="M0 81H330" stroke="#c9d2dd" stroke-width="1.500"/>${bars}${marks.map(x => `<path d="M${x.toFixed(1)} 0V84" stroke="#12354b" stroke-width="1.500" stroke-dasharray="4 3"/>`).join('')}<path id="cl" d="M0 0V86" stroke="#12354b" stroke-width="2.500"/></svg><div class="row" style="margin-top:8px"><button class="round" data-play aria-label="다시 보기" style="background:var(--navy);color:#fff"></button><input type="range" min="0" max="${pts.length - 1}" value="${at}" aria-label="시간"></div>${canGear ? `<button class="btn" data-gx style="margin-top:12px;background:#dff4f3;color:#075e61">＋ 중간에 장비를 ${many ? '또 ' : ''}바꿨어요</button>` : ''}</div>
 <div id="fc"></div>${sec('구간 최고 속도', `<div class="t3">${three.join('')}</div>`)}
 ${s.foil ? sec('포일링', `<div class="bar" style="height:16px;border-radius:8px;margin:0 0 10px"><i style="height:16px;border-radius:8px;width:${Math.min(100, fo.sec / Math.max(1, r.sec) * 100)}%"></i></div><div class="t3">${tile('떠 있던 시간', tm(fo.sec))}${fo.longM < 1000 ? tile('가장 길게', Math.round(fo.longM), 'm') : tile('가장 길게', (fo.longM / 1000).toFixed(1), 'km')}${tile('횟수', fo.n, '번')}</div>`) : ''}
 ${s.surf && !r.trim ? sec('파도', `<div class="t3">${tile('탄 파도', r.waves || 0, '번')}${tile('가장 길게', Math.round(r.longestWaveM || 0) || '–', r.longestWaveM ? 'm' : '')}${tile('가장 오래', r.longestWaveSec ? ms(r.longestWaveSec) : '–')}${tile('파도 탄 시간', ms(r.surfSec || 0))}</div>`) : ''}${s.paddle && !r.trim ? sec('페이스', `<div class="t3">${pt('평균', r.avgPaceSecPerKm)}${pt('이동 중', r.movingPaceSecPerKm)}${pt('최고', r.bestPaceSecPerKm)}${tile('움직인 시간', tm(r.movingSec || 0))}${r.strokes ? tile('총 젓기', r.strokes, '번') + tile('분당 젓기', Math.round(r.avgSpm)) + tile('한 번에', (+r.distPerStrokeM).toFixed(2), 'm') : ''}</div>`) : ''}${turns}
@@ -285,6 +303,10 @@ ${sec('기록 다듬기', r.trim ? `<div class="row"><div class="f"><b>앞뒤를
   const stop = () => { cancelAnimationFrame(playing); playing = 0; pb.innerHTML = ic('play'); pb.setAttribute('aria-label', '다시 보기'); };
   pb.onclick = () => { if (playing) return stop(); if (at >= pts.length - 2) at = 0; const sp = Math.max(8, T / 40); let last = 0, t = pts[at].t; pb.innerHTML = ic('stop'); pb.setAttribute('aria-label', '멈추기'); const f = n => { if (last) t += Math.min(100, n - last) / 1000 * sp; last = n; const i = Math.min(pts.length - 1, idxAtTime(pts, t)); cur(i); if (i < pts.length - 1) playing = requestAnimationFrame(f); else stop(); }; playing = requestAnimationFrame(f); };
   const saveTrim = async (a, z, isCar) => { const q = all.slice(a, z + 1); let m = 0, mxv = 0, sc = 0; q.forEach((p, i) => { mxv = Math.max(mxv, p.v); if (i) { m += haversineM(q[i - 1].lat, q[i - 1].lon, p.lat, p.lon); const dt = p.t - q[i - 1].t; sc += dt > 60 && p.brk ? 0 : dt; } }); await call('trim', { id, trim: { a, b: z, startTs: Math.round(tr.t0 + q[0].t * 1000), sec: Math.max(1, Math.round(sc)), m, max: mxv, car: false } }); await reload(); again(id); toast('잘라 냈어요'); };
+  if (canGear) $('[data-gx]', d).onclick = () => LG.length >= 12 ? toast('장비는 12번까지 나눌 수 있어요') : pickChange(r, pts, tr.t0, svg0);
+  $$('[data-gm]', d).forEach(b => b.onclick = () => pickChange(r, pts, tr.t0, svg0, +b.dataset.gm));
+  $$('[data-gr]', d).forEach(b => b.onclick = async () => { const n = +b.dataset.gr; if (await ask('바꾼 표시를 지울까요?', `${esc(gearShort(LG[n - 1].gear) || '앞 장비')} 하나로 계속 탄 것으로 합쳐요. 기록은 그대로예요.`, '지우기', 'red')) saveLog(r, LG.filter((_, i) => i !== n), '지웠어요'); });
+  $$('[data-gp]', d).forEach(b => b.onclick = () => { const n = +b.dataset.gp; gearSheet({ sport: r.sportKey, gear: LG[n].gear, title: '이때 쓴 장비', none: true, yes: () => '저장', done: g => saveLog(r, LG.map((x, i) => i === n ? { t: x.t, gear: g } : x), '고쳤어요') }); });
   if (car) $('[data-car]', d).onclick = () => saveTrim(car[0], car[1]);
   if ($('[data-undo]', d)) $('[data-undo]', d).onclick = async () => { await call('trim', { id }); await reload(); again(id); toast('되돌렸어요'); };
   if ($('[data-trim]', d)) $('[data-trim]', d).onclick = () => { const n = all.length - 1, q = sheet(`<div class="h2">앞뒤 자르기</div><div class="card p"><div class="sb"><b>여기부터</b><b id="ta" style="color:var(--teal2)"></b></div><input type="range" id="t1" min="0" max="${n}" value="0" aria-label="여기부터"><div class="sb"><b>여기까지</b><b id="tb" style="color:var(--teal2)"></b></div><input type="range" id="t2" min="0" max="${n}" value="${n}" aria-label="여기까지"></div><p class="g">원래 기록은 남아 있어서 언제든 되돌릴 수 있어요</p><button class="btn main" data-y>이대로 자르기</button><button class="btn" data-n>취소</button>`); const x = $('#t1', q), y = $('#t2', q), f = () => { $('#ta', q).textContent = clock(tr.t0 + all[x.value].t * 1000) + ' · ' + spd(all[x.value].v) + ' ' + U(); $('#tb', q).textContent = clock(tr.t0 + all[y.value].t * 1000) + ' · ' + spd(all[y.value].v) + ' ' + U(); $('[data-y]', q).disabled = y.value - x.value < 10; }; x.oninput = y.oninput = f; f(); $('[data-n]', q).onclick = shut; $('[data-y]', q).onclick = () => { shut(); saveTrim(+x.value, +y.value); }; };
@@ -301,10 +323,62 @@ function fcCard(r, tile) {
   const ev = tides(f.sea), x0 = new Date(r.t).getHours() + new Date(r.t).getMinutes() / 60, mid = Math.min(23, x0 + r.sec / 7200), up = f.sea && f.sea[Math.min(23, Math.ceil(mid + .01))] > f.sea[Math.floor(mid)];
   return `<section class="card p"><div class="sb" style="margin-bottom:10px"><h2 class="h2">그날 예보</h2><span class="g">${dirName(f.d[h0])} · ${mul(new Date(r.t))}</span></div><div class="t3">${tile('바람', av.toFixed(1), 'm/s')}${g == null ? '' : tile('돌풍', g.toFixed(1), 'm/s')}${ev.length ? tile('물때', up ? '들물' : '날물', '', 'var(--blue)') : ''}</div><div style="margin-top:12px">${table(H.map(h => ({ h, w: f.w[h], g: f.g[h], d: f.d[h], t: f.t[h], on: h >= h0 && h <= endH })))}</div>${ev.length ? tideSvg(f.sea, ev, [x0, x0 + r.sec / 3600], '탄 시간') : ''}<div class="g" style="margin-top:8px">${late ? '나중에 받아 온 그날 예보예요' : clock(f.at) + '에 저장한 예보예요'}${f.m ? ' · ' + esc(f.m) : ''}</div></section>`;
 }
-async function gearOfRecord(r) {
-  const fs = (await call('gearOf', { sport: r.sportKey })).fields; if (!fs.length) return toast('이 종목은 적을 장비가 없어요'); const g = { ...(r.gear || {}) };
-  const draw = async () => { const F = (await call('gearOf', { sport: r.sportKey })).fields; const d = sheet(`<div class="h2">이날 쓴 장비</div>${F.map(f => { const L = [...new Set([...f.own, ...(g[f.key] ? [g[f.key]] : [])])]; return `<div><div class="g" style="font-weight:800;margin-bottom:5px">${esc(f.label)}</div><div class="chips" style="padding:0"><button class="chip ${g[f.key] ? '' : 'on'}" data-f="${f.key}" data-v="">없음</button>${L.map(v => `<button class="chip ${v === g[f.key] ? 'on' : ''}" data-f="${f.key}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`; }).join('')}<button class="link" data-add>＋ 새 장비 등록하기</button><button class="btn main" data-ok>저장</button>`);
-    $$('[data-f]', d).forEach(b => b.onclick = () => { g[b.dataset.f] = b.dataset.v; $$(`[data-f="${b.dataset.f}"]`, d).forEach(x => x.classList.toggle('on', x === b)); }); $('[data-add]', d).onclick = () => gearEdit(r.sportKey, draw); $('[data-ok]', d).onclick = async () => { await call('gearSet', { id: r.id, gear: g }); await reload(); shut(); again(r.id); }; }; draw();
+const G3 = [['sail', '세일 '], ['wing', '윙 '], ['kite', '카이트 '], ['board', '보드 '], ['front', '프론트윙 '], ['back', '백윙 '], ['fin', '핀 '], ['mast', '마스트 ']];
+const gearBits = (g, ks) => G3.filter(f => g && g[f[0]] && (!ks || ks.includes(f[0]))).map(f => f[1] + String(g[f[0]]).split('/')[0]);
+const gearShort = g => gearBits(g).slice(0, 2).join(' · ');
+/* 바뀐 것 가운데 가장 큰 것 하나: "세일 6.2" */
+const gearDiff = (a, b) => { const ks = G3.map(f => f[0]).filter(k => (a[k] || '') !== (b[k] || '')); return gearBits(b, ks)[0] || (ks.length ? '새 장비' : ''); };
+/* 장비 고르기 창. must: 바꾼 것이 있어야 누를 수 있다. none: "없음"도 고를 수 있다 */
+async function gearSheet(o) {
+  const g = { ...o.gear }; let had = null;
+  const draw = async () => {
+    const F = (await call('gearOf', { sport: o.sport })).fields.filter(f => f.key !== 'angle' || o.none); if (!F.length) return toast('이 종목은 적을 장비가 없어요');
+    if (had) for (const f of F) { const n = f.own.filter(v => !(had[f.key] || []).includes(v)); if (n.length) g[f.key] = n[n.length - 1]; }   // 방금 등록한 장비를 골라 둔다
+    had = Object.fromEntries(F.map(f => [f.key, [...f.own]]));
+    const show = F.map(f => [f, [...new Set([...f.own, ...(g[f.key] ? [g[f.key]] : [])])]]).filter(x => o.none || x[1].length);
+    const d = sheet(`<div class="h2" style="font-size:20px">${o.title}</div>${o.sub ? `<p class="g" style="font-size:15px;margin-top:-6px">${o.sub}</p>` : ''}${show.map(([f, L]) => `<div><div class="g" style="font-weight:800;margin-bottom:5px">${esc(f.label)}</div><div class="chips" style="padding:0">${o.none ? `<button class="chip lg ${g[f.key] ? '' : 'on'}" data-f="${f.key}" data-v="">없음</button>` : ''}${L.map(v => `<button class="chip lg ${v === g[f.key] ? 'on' : ''}" data-f="${f.key}" data-v="${esc(v)}">${esc(L.filter(x => x.split('/')[0] === v.split('/')[0]).length > 1 ? v : v.split('/')[0])}</button>`).join('')}</div></div>`).join('') || '<p class="g" style="font-size:15px">등록한 장비가 아직 없어요</p>'}<button class="link" data-add style="text-align:left">＋ 목록에 없는 장비 넣기</button><button class="btn main stick" data-ok style="min-height:58px;font-size:18px"></button>`);
+    const y = $('[data-ok]', d), paint = () => { y.textContent = o.yes(g); y.disabled = !!o.must && !gearDiff(o.gear, g); }; paint();
+    $$('[data-f]', d).forEach(b => b.onclick = () => { g[b.dataset.f] = b.dataset.v; $$(`[data-f="${b.dataset.f}"]`, d).forEach(x => x.classList.toggle('on', x === b)); paint(); });
+    $('[data-add]', d).onclick = () => gearEdit(o.sport, draw); y.onclick = () => { y.disabled = true; o.done(g); };
+  }; await draw();
+}
+const gearOfRecord = r => gearSheet({ sport: r.sportKey, gear: r.gear || {}, title: '이날 쓴 장비', none: true, yes: () => '저장', done: async g => { await call('gearSet', { id: r.id, gear: g }); await reload(); shut(); again(r.id); } });
+
+/* 타는 중에 장비를 바꾼 기록. log = [{t: 시작 시각, gear}], 첫 칸은 처음 장비 */
+const logOf = r => (r.gearLog && r.gearLog.length > 1 ? r.gearLog : [{ t: r.startTs || r.t, gear: r.gear || {} }]).map(x => ({ t: x.t, gear: x.gear || {} }));
+/* 한 줄로: 바꿨으면 "세일 5.4 → 세일 6.2 · 보드 118L" */
+function gearHead(r) { const L = logOf(r); if (L.length < 2) return gearLine(r.gear); const all = G3.map(f => f[0]), ks = all.filter(k => new Set(L.map(x => x.gear[k] || '')).size > 1); return [L.map(x => gearBits(x.gear, ks)[0] || '안 적음').join(' → '), ...gearBits(L[0].gear, all.filter(k => !ks.includes(k)))].slice(0, 3).join(' · '); }
+async function saveLog(r, log, msg) {
+  const L = []; for (const x of log.sort((a, b) => a.t - b.t)) if (!L.length || gearDiff(L[L.length - 1].gear, x.gear)) L.push(x);   // 같은 장비가 이어지면 한 칸으로
+  await call('gearLog', { id: r.id, log: L }); await reload(); shut(); again(r.id); toast(msg);
+}
+/* 구간마다 숫자를 낸다. 잘라 낸 앞뒤는 빼고, 구간 거리의 합은 전체 거리와 맞춘다 */
+function gearParts(r, pts, t0) {
+  const log = logOf(r), at = p => { const t = t0 + p.t * 1000; let k = 0; while (k < log.length - 1 && t >= log[k + 1].t) k++; return k; }, P = log.map((x, i) => ({ i, gear: x.gear, pts: [], sec: 0, m: 0, max: 0, t: x.t }));
+  pts.forEach((p, i) => { const q = P[at(p)]; q.pts.push(p); q.max = Math.max(q.max, p.v); if (i) { const dt = p.t - pts[i - 1].t; q.m += haversineM(pts[i - 1].lat, pts[i - 1].lon, p.lat, p.lon); if (!(p.brk && dt > 60)) q.sec += dt; } });
+  const sum = P.reduce((a, q) => a + q.m, 0), k = sum > 1 && r.m > 0 ? r.m / sum : 1, L = P.filter(q => q.pts.length > 1), ks = G3.map(f => f[0]).filter(k2 => new Set(L.map(q => q.gear[k2] || '')).size > 1);
+  for (const q of L) { q.m *= k; if (r.max > 0) q.max = Math.min(q.max, r.max); q.foil = q.sec ? Math.min(100, Math.round(foilAnalysis(q.pts).sec / q.sec * 100)) : 0; const n = gearBits(q.gear, ks); q.name = n[0] || '장비 안 적음'; q.more = n.slice(1).join(' · '); }
+  return L;
+}
+/* 쉬었던 자리: 1분 넘게 거의 안 움직인 구간 가운데 가장 긴 것의 한가운데(초). 없으면 null */
+function restAt(pts, taken) {
+  const A = pts[0].t + 60, Z = pts[pts.length - 1].t - 60; let b = null, s = null;
+  const end = e => { if (s != null && e - s >= 60) { const m = (s + e) / 2; if (m > A && m < Z && !taken.some(t => t >= s - 60 && t <= e + 60) && (!b || e - s > b[1] - b[0])) b = [s, e]; } s = null; };
+  for (let i = 1; i < pts.length; i++) { const p = pts[i], hole = p.t - pts[i - 1].t > 30; if (p.v < 3 || hole) { if (s == null) s = pts[i - 1].t; if (p.v >= 3) end(p.t); } else end(pts[i - 1].t); }
+  end(pts[pts.length - 1].t); return b && (b[0] + b[1]) / 2;
+}
+/* 그래프에서 바꾼 순간 짚기. n 이 있으면 n 번째 바꾼 순간을 옮긴다 */
+function pickChange(r, pts, t0, svg, n) {
+  const log = logOf(r), sec = x => (x.t - t0) / 1000, lo = n && n > 1 ? sec(log[n - 1]) + 1 : pts[0].t + 1, hi = n && n < log.length - 1 ? sec(log[n + 1]) - 1 : pts[pts.length - 1].t - 1, T0 = pts[0].t, T = pts[pts.length - 1].t - T0;
+  const rest = n ? null : restAt(pts, log.slice(1).map(sec)); let t = Math.min(hi, Math.max(lo, n ? sec(log[n]) : rest ?? T0 + T / 2)); const hm = x => clock(t0 + x * 1000);
+  const d = sheet(`<div class="h2" style="font-size:20px">언제 장비를 바꿨어요?</div><p class="g" style="font-size:15px;margin-top:-6px">그래프를 짚거나 옆으로 밀어 주세요</p><div class="card p"><div style="position:relative;height:24px"><b id="pt" class="ptag"></b></div><div id="pg" style="position:relative;touch-action:none">${svg}<i id="pl" class="pline"></i><i id="ps" class="pshade"></i></div><input type="range" min="${Math.ceil(lo)}" max="${Math.floor(hi)}" step="1" aria-label="바꾼 시각"><div class="sb g"><span>${hm(T0)}</span><span>${hm(T0 + T)}</span></div></div><div class="row" style="gap:8px"><button class="btn" data-m="-60">‹ 1분 앞</button><button class="btn" data-m="60">1분 뒤 ›</button></div>${n ? '' : `<div class="card" style="padding:12px 14px;border-radius:16px;background:#e3f4f4;font-size:15px;font-weight:700;color:#075e61">${rest == null ? '멈춘 곳을 못 찾았어요. 바꾼 때를 짚어 주세요' : hm(rest) + '쯤 멈춰 있었어요. 여기 맞나요?'}</div>`}<button class="btn main" data-ok style="min-height:58px;font-size:18px">${n ? '여기로 옮기기' : '여기서 바꿨어요'}</button>`);
+  const set = x => { t = Math.min(hi, Math.max(lo, x)); const k = (t - T0) / Math.max(1, T) * 100; $('#pl', d).style.left = $('#ps', d).style.left = k + '%'; const g = $('#pt', d); g.style.left = Math.min(90, Math.max(10, k)) + '%'; g.textContent = hm(t); $('input', d).value = Math.round(t); }; set(t);
+  $('input', d).oninput = e => set(+e.target.value); $$('[data-m]', d).forEach(b => b.onclick = () => set(t + +b.dataset.m)); const pg = $('#pg', d), mv = e => { const b = pg.getBoundingClientRect(); set(T0 + (e.clientX - b.left) / b.width * T); }; pg.onpointerdown = e => { try { pg.setPointerCapture(e.pointerId); } catch (_) {} mv(e); }; pg.onpointermove = e => { if (e.buttons) mv(e); };
+  $('[data-ok]', d).onclick = () => {
+    const at = Math.round(t0 + t * 1000); if (n) { log[n].t = at; return saveLog(r, log, '옮겼어요'); }
+    let k = log.length - 1; while (k > 0 && log[k].t > at) k--; const was = log[k].gear;
+    gearSheet({ sport: r.sportKey, gear: was, title: hm(t) + '부터 어떤 장비였어요?', sub: '그 전까지는 ' + esc(gearShort(was) || '장비를 안 적었어요'), must: true, yes: g => gearDiff(was, g) ? '저장' : '바꾼 장비를 눌러 주세요', done: g => { log.splice(k + 1, 0, { t: at, gear: g }); saveLog(r, log, '장비별로 나눴어요'); } });
+  };
 }
 /* 자랑 카드: 지도 없이 달린 모양만 (어디인지 정확히 드러나지 않게) */
 async function card(r, pts, lvl) {
@@ -313,7 +387,7 @@ async function card(r, pts, lvl) {
   g.lineCap = 'round'; g.lineWidth = 9; const CC = ['#4be08a', '#ffd23f', '#ff9a45', '#ff6a5c']; for (let i = 1; i < pts.length; i++) if (!pts[i].brk) { g.strokeStyle = CC[lvl(pts[i].v)]; g.beginPath(); g.moveTo(X(i - 1), Y(i - 1)); g.lineTo(X(i), Y(i)); g.stroke(); }
   const t = (x, y, z, w, a, f = '#fff', al = 'left') => { g.font = `${w} ${z}px "Noto Sans KR","Noto Sans CJK KR",sans-serif`; g.fillStyle = f; g.textAlign = al; g.fillText(a, x, y); };
   t(80, 130, 72, 900, r.sportName); t(80, 190, 36, 500, day(r.t) + (r.spot ? ' · ' + r.spot : ''), '#d5e9ef'); t(1000, 130, 38, 900, '윈드로그', '#7ff3df', 'right');
-  [['거리', km(r.m), 'km'], ['최고 속도', spd(r.max), U()], ['시간', hms(r.sec), '']].forEach((v, i) => { const x = [80, 400, 770][i]; t(x, 1000, 34, 700, v[0], '#bcd6e0'); t(x, 1090, 82, 900, v[1]); if (v[2]) t(x, 1138, 34, 800, v[2], '#bcd6e0'); }); if (gearLine(r.gear)) t(80, 1260, 34, 700, gearLine(r.gear), '#d5e9ef');
+  [['거리', km(r.m), 'km'], ['최고 속도', spd(r.max), U()], ['시간', hms(r.sec), '']].forEach((v, i) => { const x = [80, 400, 770][i]; t(x, 1000, 34, 700, v[0], '#bcd6e0'); t(x, 1090, 82, 900, v[1]); if (v[2]) t(x, 1138, 34, 800, v[2], '#bcd6e0'); }); if (gearHead(r)) t(80, 1260, 34, 700, gearHead(r), '#d5e9ef');
   const url = c.toDataURL('image/png'), d = sheet(`<img src="${url}" alt="자랑 카드" style="width:100%;max-width:300px;margin:0 auto;border-radius:18px"><button class="btn main" data-y>보내기</button><button class="btn" data-n>닫기</button>`); $('[data-y]', d).onclick = () => { call('card', { png: url.split(',')[1] }); shut(); }; $('[data-n]', d).onclick = shut;
 }
 

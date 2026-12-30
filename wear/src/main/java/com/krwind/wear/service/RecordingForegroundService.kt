@@ -14,6 +14,9 @@ import android.content.Intent
 import android.location.Location
 import com.krwind.wear.data.SessionSummary
 import com.krwind.wear.data.BatteryUse
+import com.krwind.wear.data.Gear
+import com.krwind.wear.data.GearLog
+import com.krwind.wear.data.GearPart
 import android.os.BatteryManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -53,6 +56,7 @@ import kotlinx.coroutines.withContext
 // 서비스 명령(Intent action) · extras · 알림 상수 — 파일 최상위에 두어 어느 화면에서도 import 로 바로 쓴다.
 const val ACTION_START = "com.krwind.wear.action.START"
 const val ACTION_PAUSE = "com.krwind.wear.action.PAUSE"
+const val ACTION_GEAR = "com.krwind.wear.action.GEAR"
 const val ACTION_RESUME = "com.krwind.wear.action.RESUME"
 const val ACTION_STOP = "com.krwind.wear.action.STOP"
 const val EXTRA_SPORT_KEY = "sportKey"
@@ -74,9 +78,9 @@ class RecordingForegroundService : Service(), SensorEventListener {
 
     private lateinit var prefs: AppPrefs
 
-    /** 이번 기록에 쓰는 장비 — 시작할 때 정해 두고 끝까지 같은 값을 쓴다 */
+    /** 이번 기록에 쓰는 장비 — 첫 칸은 시작할 때 고른 것, 타는 중에 바꾸면 칸이 늘어난다 */
     @Volatile
-    private var sessionGear: Map<String, String>? = null
+    private var gearLog: List<GearPart> = emptyList()
 
     /** 배터리 측정 — 30초마다 확인하고 숫자가 바뀔 때만 적는다 */
     private val batteryLog = java.util.Collections.synchronizedList(ArrayList<Pair<Long, Int>>())
@@ -145,7 +149,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             alwaysOn = prefs.screenAlwaysOn,
             log = log
         )
-        return copy(gear = sessionGear, battery = battery)
+        return copy(gear = gearLog.firstOrNull()?.gear?.ifEmpty { null }, battery = battery, gearLog = gearLog.takeIf { it.size > 1 }.orEmpty())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -156,6 +160,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
             ACTION_PAUSE -> pauseRecording()
             ACTION_RESUME -> resumeRecording()
             ACTION_STOP -> stopAndSave()
+            ACTION_GEAR -> changeGear()
             else -> if (!recording) stopSelf()
         }
         return START_NOT_STICKY
@@ -185,7 +190,7 @@ class RecordingForegroundService : Service(), SensorEventListener {
     private fun startRecording(sportKey: String?) {
         if (recording) return
         val sp = Sports.byKey(sportKey ?: prefs.lastSport)
-        sessionGear = prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }.ifEmpty { null }
+        gearLog = listOf(GearPart(System.currentTimeMillis(), prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }))
         sport = sp
         val pbAtStart = prefs.getPb(sp.key)
         val tr = LiveSessionTracker(
@@ -263,6 +268,20 @@ class RecordingForegroundService : Service(), SensorEventListener {
         tr.resume()
         RecordingStateHolder.update { it.copy(paused = false) }
         updateNotification()
+    }
+
+    /** 장비 바꾸기 화면에서 고른 장비를 지금부터 적는다. 기록은 멈추지 않는다 */
+    private fun changeGear() {
+        val sp = sport ?: return
+        if (!recording) return
+        val old = gearLog.lastOrNull()?.gear.orEmpty()
+        val now = prefs.gearFor(sp.key).filterValues { it.isNotEmpty() }
+        if (old == now) return
+        gearLog = GearLog.change(gearLog, System.currentTimeMillis(), now)
+        val key = Gear.KEYS.firstOrNull { old[it].orEmpty() != now[it].orEmpty() && !now[it].isNullOrEmpty() }
+        val text = if (key == null) "장비 바꿈" else "→ " + Gear.named(key, now.getValue(key))
+        RecordingStateHolder.update { it.copy(buzzText = text, lastBuzzIsPb = true, lastBuzzSeq = SystemClock.elapsedRealtime()) }
+        Buzz.tick(this)
     }
 
     private fun stopAndSave() {

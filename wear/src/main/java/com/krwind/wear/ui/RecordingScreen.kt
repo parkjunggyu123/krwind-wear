@@ -58,8 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.krwind.wear.data.AppPrefs
+import com.krwind.wear.data.Gear
 import com.krwind.wear.data.Sport
 import com.krwind.wear.data.Sports
+import com.krwind.wear.service.ACTION_GEAR
 import com.krwind.wear.service.ACTION_PAUSE
 import com.krwind.wear.service.ACTION_RESUME
 import com.krwind.wear.service.ACTION_STOP
@@ -160,8 +162,20 @@ fun RecordingScreen(
         if (!locked || !everRecording) onBack()
     }
 
+    var changing by remember { mutableStateOf(false) }
+    val hasGear = remember(sport.key) { Gear.fieldsFor(sport.key).isNotEmpty() }
+
     if (Ambient.on && live.recording) {
         AmbientFace(live, unit)
+        return
+    }
+    if (changing && live.recording) {
+        GearChangeScreen(sport, prefs, onBack = { changing = false }, onDone = {
+            context.sendKrWindAction(ACTION_GEAR)
+            changing = false
+            // 바꾼 것을 알려 주는 글자가 보이게 보던 기록 화면으로 돌아간다
+            scope.launch { pagerState.scrollToPage(lastFace) }
+        })
         return
     }
 
@@ -199,7 +213,8 @@ fun RecordingScreen(
                             // 잠그면 마지막에 보던 기록 화면으로 돌아간다
                             locked = true
                             scope.launch { pagerState.scrollToPage(lastFace) }
-                        }
+                        },
+                        onGear = if (hasGear) ({ changing = true }) else null
                     )
                 }
             }
@@ -583,13 +598,16 @@ private fun ControlsPage(
     live: LiveState,
     onEnd: () -> Unit,
     onPauseResume: () -> Unit,
-    onLock: () -> Unit
+    onLock: () -> Unit,
+    onGear: (() -> Unit)?
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val hold = remember { Animatable(0f) }
     var hint by remember { mutableStateOf(false) }
     val end by rememberUpdatedState(onEnd)
+    // 장비가 있는 종목은 네 줄
+    val four = onGear != null
 
     LaunchedEffect(hint) {
         if (hint) {
@@ -601,7 +619,7 @@ private fun ControlsPage(
     Box(modifier = Modifier.fillMaxSize()) {
         // 물방울이나 실수로 끝나지 않게 1초 동안 눌러야 끝난다. 누르는 동안 왼쪽부터 밝게 차오른다.
         CtrlRow(
-            y = 22, height = 52, width = 156,
+            y = if (four) 17 else 22, height = if (four) 41 else 52, width = if (four) 134 else 156,
             background = Color(0xFFC62F33),
             label = if (hint || hold.value > 0f) "꾹 누르세요" else "종료",
             textColor = KW.Text,
@@ -625,7 +643,7 @@ private fun ControlsPage(
             }
         )
         CtrlRow(
-            y = 78, height = 46, width = 192,
+            y = if (four) 62 else 78, height = if (four) 37 else 46, width = if (four) 184 else 192,
             background = Color(0xFF1B3245),
             label = "화면 잠금",
             textColor = KW.Text,
@@ -638,8 +656,22 @@ private fun ControlsPage(
             },
             modifier = Modifier.clickable(onClick = onLock)
         )
+        if (onGear != null) CtrlRow(
+            y = 103, height = 37, width = 184,
+            background = Color(0xFF1B3245),
+            label = "장비 바꾸기",
+            textColor = KW.Text,
+            icon = { u ->
+                val st = Stroke(width = 3f * u, cap = StrokeCap.Round)
+                drawPath(Path().apply {
+                    moveTo(3f * u, 8f * u); lineTo(18f * u, 8f * u); moveTo(13f * u, 2.5f * u); lineTo(19f * u, 8f * u); lineTo(13f * u, 13f * u)
+                    moveTo(21f * u, 17f * u); lineTo(6f * u, 17f * u); moveTo(11f * u, 12f * u); lineTo(5f * u, 17f * u); lineTo(11f * u, 22.5f * u)
+                }, KW.Teal, style = st)
+            },
+            modifier = Modifier.clickable(onClick = onGear)
+        )
         CtrlRow(
-            y = 128, height = 50, width = 156,
+            y = if (four) 144 else 128, height = if (four) 41 else 50, width = if (four) 134 else 156,
             background = if (live.paused) KW.Amber else KW.Teal,
             label = if (live.paused) "다시 시작" else "일시정지",
             textColor = KW.Ink,
@@ -692,6 +724,6 @@ private fun CtrlRow(
     ) {
         Canvas(modifier = Modifier.width(24.dp).height(24.dp)) { icon(size.width / 24f) }
         Spacer(Modifier.width(9.dp))
-        WText(label, color = textColor, size = fitSp(label, 98f, 25f), weight = FontWeight.Black, align = TextAlign.Start)
+        WText(label, color = textColor, size = fitSp(label, 98f, if (height < 45) 21f else 25f), weight = FontWeight.Black, align = TextAlign.Start)
     }
 }

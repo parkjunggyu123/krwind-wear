@@ -5,6 +5,7 @@ import com.krwind.wear.BuildConfig
 import com.krwind.wear.MainActivity
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Gear
+import com.krwind.wear.data.GearLog
 import com.krwind.wear.data.OwnGear
 import com.krwind.wear.data.PLACE_LIST_PUBLIC
 import com.krwind.wear.data.Places
@@ -76,6 +77,21 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             val map = g.keys().asSequence().filter { it in Gear.KEYS && g.getString(it).isNotEmpty() }.associateWith { g.getString(it) }
             SessionStorage.update(a, o.getString("id")) { it.copy(gear = map.ifEmpty { null }) }
             true
+        }
+        // 타는 중에 바꾼 장비 (첫 칸 = 처음 장비). 한 칸이면 안 바꾼 기록이다
+        "gearLog" -> {
+            val list = o.getJSONArray("log")
+            val log = GearLog.fromJson(list)
+            val first = list.getJSONObject(0).getJSONObject("gear")
+            val map = Gear.KEYS.filter { first.optString(it, "").isNotEmpty() }.associateWith { first.getString(it) }
+            SessionStorage.update(a, o.getString("id")) { it.copy(gear = map.ifEmpty { null }, gearLog = log) }
+            true
+        }
+        // 기록 중에 장비 바꾸기. 다음에 시작할 때도 이 장비가 먼저 골라져 있다
+        "gearChange" -> {
+            val g = o.getJSONObject("gear")
+            for (k in g.keys()) if (k in Gear.KEYS) prefs.setGear(o.getString("sport"), k, g.getString(k))
+            PhoneRecordingService.send(a, PhoneRecordingService.GEAR, gear = g.toString())
         }
         "trim" -> {
             val id = o.getString("id")

@@ -44,7 +44,8 @@ object SessionStorage {
 
     /** GPX 파일을 쓰고 index.json 맨 앞에 요약을 추가한다. */
     @Synchronized
-    fun save(context: Context, summary: SessionSummary, points: List<CleanPoint>): File {
+    fun save(context: Context, s0: SessionSummary, points: List<CleanPoint>): File {
+        val summary = if (s0.gearLog.isEmpty()) s0 else s0.copy(gearLog = GearLog.fill(s0.gearLog, points))
         val d = dir(context)
         val gpx = File(d, summary.gpxFileName)
         gpx.writeText(buildGpx(summary, points), Charsets.UTF_8)
@@ -247,10 +248,21 @@ object SessionStorage {
         }
         sb.append("    <type>").append(escapeXml(summary.sportKey)).append("</type>\n")
         val gear = summary.gear?.filterValues { it.isNotEmpty() }
-        if (!gear.isNullOrEmpty()) {
+        val changes = summary.gearLog.drop(1)
+        if (!gear.isNullOrEmpty() || changes.isNotEmpty()) {
+            fun items(g: Map<String, String>) {
+                for ((k, v) in g) sb.append("<krw:").append(k).append(">").append(escapeXml(v)).append("</krw:").append(k).append(">")
+            }
             sb.append("    <extensions><krw:gear>")
-            for ((k, v) in gear) sb.append("<krw:").append(k).append(">").append(escapeXml(v)).append("</krw:").append(k).append(">")
-            sb.append("</krw:gear></extensions>\n")
+            items(gear.orEmpty())
+            sb.append("</krw:gear>")
+            // 타는 중에 바꾼 장비. 위의 krw:gear(처음 장비)만 읽는 앱은 그대로 읽는다
+            for (x in changes) {
+                sb.append("<krw:gearChange time=\"").append(isoTime(x.tMs)).append("\">")
+                items(x.gear)
+                sb.append("</krw:gearChange>")
+            }
+            sb.append("</extensions>\n")
         }
         sb.append("    <trkseg>\n")
         for ((i, p) in points.withIndex()) {
@@ -336,6 +348,7 @@ object SessionStorage {
             for ((k, v) in g) if (v.isNotEmpty()) go.put(k, v)
             o.put("gear", go)
         }
+        if (s.gearLog.size > 1) o.put("gearLog", GearLog.toJson(s.gearLog))
 
         val bt = s.battery
         if (bt != null) {
@@ -448,7 +461,8 @@ object SessionStorage {
                     alwaysOn = bo.optBoolean("alwaysOn"),
                     log = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONArray(i)?.let { it.optLong(0) to it.optInt(1) } }
                 )
-            }
+            },
+            gearLog = GearLog.fromJson(o.optJSONArray("gearLog"))
         )
     }
 }

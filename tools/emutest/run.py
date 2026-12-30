@@ -131,6 +131,7 @@ def main_record():
     unlock(); t = texts(); shot('잠금-풀림'); ok('풀어도 기록 화면 그대로', '종료' not in t and not any('꾹 눌러' in x for x in t), t)
     left(); shot('컨트롤'); find('일시정지', scroll=0); t = texts(); shot('일시정지'); ok('일시정지', any('다시 시작' in x for x in t), t)
     time.sleep(3); find('다시 시작', scroll=0); ok('다시 시작', any('일시정지' in x for x in texts()))
+    find('장비 바꾸기', scroll=0); t = texts(); shot('장비바꾸기'); ok('장비 바꾸기 화면', any('뭘로 바꿨어요' in x for x in t) and '5.4' in t, t); find('5.4', scroll=0); shot('장비바꾸기-고름'); time.sleep(50); find('바꾸기', scroll=0); time.sleep(.3); shot('장비바꾼뒤'); t = texts(); ok('기록 화면으로 돌아옴', rec() and '종료' not in t, t); time.sleep(8); left()
     right(); shot('컨트롤에서-돌아옴'); right(); shot('왼쪽끝'); ok('기록 유지', rec() and alive())
     left() if '종료' not in texts() else None
     find('화면 잠금', scroll=0); time.sleep(3); t = texts(); shot('다시잠금'); ok('컨트롤에서 잠금', '종료' not in t, t); unlock()
@@ -139,7 +140,7 @@ def main_record():
     sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '10000'); sh('shell', 'svc', 'power', 'stayon', 'false'); time.sleep(30); say('화면 상태', re.findall(r'mWakefulness=\w+', sh('shell', 'dumpsys', 'power')), '앱이 앞에', top()); shot('화면끔'); ok('화면 꺼도 기록 계속', rec() and alive())
     sh('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'); time.sleep(4); sh('shell', 'svc', 'power', 'stayon', 'true'); sh('shell', 'settings', 'put', 'system', 'screen_off_timeout', '600000'); shot('화면켬')
     ok('켜면 앱이 그대로', top()); say(texts()); top() or start()
-    finish('윈드포일'); up(); shot('저장-아래')
+    finish('윈드포일'); up(); shot('저장-아래'); t = texts(); ok('장비별 기록', any('장비별 기록' in x for x in t) or find('장비별 기록', scroll=4, act=False), t); shot('저장-장비별')
 def share():
     ok('폰으로 보내기 버튼', find('폰으로 보내기', scroll=5)); time.sleep(5); shot('폰으로보내기'); say('보내기 화면', texts()); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(2); ok('보내기 닫기', alive())
     for _ in range(6): down()

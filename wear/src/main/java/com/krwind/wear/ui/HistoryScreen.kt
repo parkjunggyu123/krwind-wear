@@ -35,8 +35,10 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.krwind.wear.data.AppPrefs
 import com.krwind.wear.data.Gear
+import com.krwind.wear.data.GearLog
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.SessionSummary
+import com.krwind.wear.data.Sports
 import com.krwind.wear.service.LiveState
 import com.krwind.wear.util.Format
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +140,42 @@ fun HistoryScreen(prefs: AppPrefs, live: LiveState, onInner: (Boolean) -> Unit, 
             }
         }
     }
+}
+
+/** 타는 중에 장비를 바꿨으면 장비마다 나눠서 보여 준다 */
+@Composable
+private fun GearParts(summary: SessionSummary, unit: String) {
+    val log = summary.gearLog.takeIf { it.size > 1 } ?: return
+    val names = remember(log) { GearLog.names(log) }
+    val foil = Sports.byKey(summary.sportKey).foilSport && summary.sportKey != "Windsurf"
+    val top = log.maxOf { it.maxKts }
+    Spacer(Modifier.height(4.dp))
+    HText("장비별 기록", color = KW.Teal, size = 14.sp, weight = FontWeight.Black)
+    log.indices.chunked(2).forEach { row ->
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row.forEach { i ->
+                val x = log[i]
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(KW.Tile)
+                        .border(1.5.dp, if (x.maxKts == top && top > 0f) KW.Teal else KW.BorderSoft, RoundedCornerShape(14.dp))
+                        .padding(vertical = 5.dp, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    HText(names[i], size = 13.sp, weight = FontWeight.Black)
+                    HText(if (x.sec >= 60L) Math.round(x.sec / 60.0).toString() + "분" else x.sec.toString() + "초", color = KW.TextDim, size = 11.sp, weight = FontWeight.Bold)
+                    HText(Format.speedText(x.maxKts, unit), color = KW.Orange, size = 20.sp, weight = FontWeight.Black)
+                    HText("최고 " + Format.unitLabel(unit), color = KW.TextMid, size = 10.5.sp, weight = FontWeight.Bold)
+                    HText(Format.distText(x.distM, unit), size = 13.sp, weight = FontWeight.ExtraBold)
+                    if (foil) HText("포일링 " + x.foilPct + "%", color = KW.Teal, size = 12.sp, weight = FontWeight.ExtraBold)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(4.dp))
 }
 
 /** 이 기록에서 쓴 배터리 (예전 기록에는 없다) */
@@ -297,6 +335,7 @@ private fun SavedSummaryCard(summary: SessionSummary, unit: String) {
                 weight = FontWeight.Bold
             )
         }
+        GearParts(summary, unit)
         BatteryLines(summary)
     }
 }
@@ -369,7 +408,8 @@ private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean,
             Spacer(Modifier.height(6.dp))
             SendPill(onSend)
             Spacer(Modifier.height(6.dp))
-            val gearText = Gear.shortText(summary.gear)
+            GearParts(summary, unit)
+            val gearText = if (summary.gearLog.size > 1) "" else Gear.shortText(summary.gear)
             if (gearText.isNotEmpty()) HText(gearText, color = KW.Teal, size = 14.sp, weight = FontWeight.ExtraBold)
             BatteryLines(summary)
             val b = summary.best.upTo(summary.maxKts)

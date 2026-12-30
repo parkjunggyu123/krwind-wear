@@ -75,6 +75,9 @@ object Gear {
         }
     }
 
+    /** "세일 5.4", "배 118L" 처럼 이름을 붙여서 */
+    fun named(key: String, v: String): String = FIELDS.getValue(key).label + " " + if (key == "board") v.substringBefore('/') else v
+
     /** 가장 중요한 두 가지만: "6.2m² · 118L" */
     fun mainText(gear: Map<String, String>): String =
         listOf("sail", "wing", "kite", "board").mapNotNull { k -> gear[k]?.takeIf { it.isNotEmpty() }?.let { FIELDS.getValue(k).show(it) } }.joinToString(" · ")
