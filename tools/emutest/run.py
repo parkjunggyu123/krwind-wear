@@ -53,7 +53,7 @@ def feed():
     lat, lon = 34.0, 128.5; t0 = time.time()
     while gps['on']:
         if gps['pos']: lat, lon = gps['pos']; gps['pos'] = None
-        t = time.time(); d = gps['v'] * (t - t0); t0 = t
+        t = time.time(); gps['v'] = 10.9 + 1.3 * math.sin(t / 6) + .5 * math.sin(t / 2.3); d = gps['v'] * (t - t0); t0 = t
         lat += d * .7071 / 111320; lon += d * .7071 / (111320 * math.cos(math.radians(lat)))
         S.run(['adb', 'emu', 'geo', 'fix', f'{lon:.7f}', f'{lat:.7f}', '3', '10', f"{gps['v'] * 1.943844:.2f}"], capture_output=True); time.sleep(.8)
 threading.Thread(target=feed, daemon=True).start()
@@ -244,7 +244,7 @@ def killed():
     back_home(); begin('윈드포일', '강제종료'); time.sleep(40); sh('shell', 'am', 'force-stop', PKG); time.sleep(2); start(); t = texts(); shot('복구'); ok('꺼져도 기록 복구', any('복구' in x for x in t), t[:8]); right()
 def gpslost():
     back_home(); begin('윈드포일', 'GPS끊김'); time.sleep(6); v = gps['v']; gps['on'] = False; time.sleep(14); shot('GPS끊김-화면'); gps['on'] = True; threading.Thread(target=feed, daemon=True).start(); time.sleep(8); shot('GPS돌아옴'); unlock(); finish('GPS끊김'); right()
-for f in (setup, main_record): say('==', f.__name__); step(f)
+for f in (setup, main_record, faces): say('==', f.__name__); step(f)
 gps['on'] = False
 d = f'/sdcard/Android/data/{PKG}/files/tracks'; sh('pull', d, OUT + '/tracks')
 try:
@@ -257,10 +257,8 @@ open(OUT + '/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').spl
 say('실패 수', sum('실패!' in x for x in LOG))
 import base64, glob, io
 from PIL import Image
-fs = sorted(glob.glob(OUT + '/*.png')); im = Image.new('RGB', (8 * 160, (len(fs) + 7) // 8 * 160))
-for i, f in enumerate(fs):
-    try: im.paste(Image.open(f).convert('RGB').resize((158, 158)), (i % 8 * 160, i // 8 * 160))
-    except Exception: pass
-b = io.BytesIO(); im.save(b, 'JPEG', quality=72); d = base64.b64encode(b.getvalue()).decode()
-print('이름', '|'.join(os.path.basename(f)[:-4] for f in fs))
-for i in range(0, len(d), 3000): print('IMG', d[i:i + 3000])
+for f in sorted(glob.glob(OUT + '/*.png')):
+    n = os.path.basename(f)[3:-4]
+    if n in ('처음-인사','처음-종목','처음-화면','장비-세일','오늘장비','오늘장비-GO','기록-잠김','잠금-풀림','컨트롤','장비바꾸기','장비바꾸기-고름','장비바꾼뒤','기록으로-복귀','왼쪽끝','윈드포일-저장','저장-장비별','초대형-기록','프로-기록','화면켬','저장-아래'):
+        b = io.BytesIO(); Image.open(f).convert('RGB').save(b, 'JPEG', quality=92); d = base64.b64encode(b.getvalue()).decode()
+        for i in range(0, len(d), 3000): print('IMG', n, d[i:i + 3000])
