@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.7.1 (versionCode 116)** — 내 정보에 「건의 · 문의하기」: 건의·고장·문의를 적으면 운영자 메일로 감(로그인 없이, 폰 종류와 앱 버전만 함께). 새 저장 칸 `wl_ask`(적던 말)만 더함.
+>
 > **폰 v0.7.0 (versionCode 115) · 워치 v1.15.0 (versionCode 1006)** — **워치 기록 자동 저장**: 워치에서 끝낸 기록이 폰 앱으로 저절로 넘어옴(멀리 있으면 다시 연결될 때, QR·Wi-Fi 필요 없음, 워치 기록은 그대로). **스피드왕은 10초 최고 기준**, 누르면 5초·2초·최고 속도도 보임. 폰과 워치로 동시에 잰 기록은 랭킹에 한 번만 셈.
 >
 > **폰 v0.6.0 (versionCode 114) · 워치 v1.14.0 (versionCode 1005)** — **타는 중에 장비 바꾸기**: 기록을 멈추지 않고 바꾼 순간부터 새 장비로 적고, 끝나면 장비마다 최고·평균·거리·포일링을 나눠 보여 줌. 폰에서는 끝난 기록에 나중에 넣기·옮기기·지우기도 됨.
@@ -283,7 +285,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1006** · versionName **1.15.0** / 폰 versionCode **115** · versionName **0.7.0** |
+| 앱 버전 | 워치 versionCode **1006** · versionName **1.15.0** / 폰 versionCode **116** · versionName **0.7.1** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

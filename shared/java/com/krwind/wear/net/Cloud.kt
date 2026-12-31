@@ -169,6 +169,20 @@ object Cloud {
         }
     }
 
+    /** 폰: 건의 · 문의. 로그인 없이 보낸다. 잘되면 null, 아니면 화면에 보여 줄 말 */
+    suspend fun sendReport(name: String, note: String, contact: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val r = post("/rest/v1/rpc/send_report", JSONObject().put("p", JSONObject().put("kind", "문의사항").put("name", name).put("note", note).put("contact", contact)), null)
+            when {
+                r.ok -> null
+                "too_many" in r.text -> "오늘은 문의가 너무 많이 왔어요. 내일 다시 보내 주세요"
+                else -> "잠시 뒤 다시 해 주세요"
+            }
+        } catch (_: Exception) {
+            "인터넷 연결을 확인해 주세요"
+        }
+    }
+
     fun setShare(context: Context, live: Boolean, rank: Boolean) {
         val p = CloudPrefs(context)
         p.setShare(live, rank)

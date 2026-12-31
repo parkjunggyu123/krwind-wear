@@ -142,6 +142,11 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             val e = Cloud.suggestPlace(a, body)
             if (e == "none") JSONObject().put("share", true) else JSONObject().put("error", e)
         }
+        "ask" -> {
+            val note = o.getString("note").trim()
+            val device = "(폰 앱 ${BuildConfig.VERSION_NAME} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE})"
+            result(Cloud.sendReport("[윈드로그 앱] ${o.getString("kind")} · ${note.lineSequence().first().take(40)}", "$note\n\n$device", o.optString("contact")))
+        }
         "shareText" -> a.shareText(o.getString("text"))
         "fcModels" -> {
             val a1 = o.getJSONArray("ids")
