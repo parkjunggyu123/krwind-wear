@@ -1,7 +1,7 @@
 name: 가상 워치 시험
 on:
   push:
-    branches: [ 'promo-watch*' ]
+    branches: [ 'promo-watchX' ]
 permissions:
   contents: read
 jobs:
