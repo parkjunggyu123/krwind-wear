@@ -123,7 +123,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "stop" -> PhoneRecordingService.send(a, PhoneRecordingService.STOP)
         "live" -> PhoneRecordingService.live.value
         "seen" -> PhoneRecordingService.live.value.let { if (!it.optBoolean("on") && !it.optBoolean("saving")) PhoneRecordingService.live.value = JSONObject() }
-        "open" -> if (o.getString("fn") in OPEN) Cloud.open(o.getString("fn"), o.optJSONObject("body") ?: JSONObject())?.let { JSONArray(it) } else null
+        "open" -> if (o.getString("fn") in OPEN) Cloud.open(o.getString("fn"), o.optJSONObject("body") ?: JSONObject())?.let { org.json.JSONTokener(it).nextValue().takeUnless { v -> v == JSONObject.NULL } } else null   // 목록일 때도, 프로필처럼 하나일 때도 있다
         "share" -> {
             Cloud.setShare(a, o.getBoolean("live"), o.getBoolean("rank"))
             me()
