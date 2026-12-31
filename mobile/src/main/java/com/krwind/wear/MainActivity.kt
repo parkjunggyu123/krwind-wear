@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
             Photos.small(contentResolver, uri, 1280).compress(Bitmap.CompressFormat.JPEG, 88, bytes)
             JSONObject().put("img", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
         } catch (e: Throwable) {
-            android.util.Log.w("WindLog", "photo: " + e.javaClass.simpleName)
+            android.util.Log.w("WindLog", "photo: $e")
             JSONObject().put("error", "이 사진은 열 수 없어요. 다른 사진으로 해 주세요")
         }
     }

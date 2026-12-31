@@ -11,6 +11,7 @@ def ok(n, c, x=''): say('통과' if c else '실패!', n, '' if c else x); c or b
 k = [0]
 def shot(n): k[0] += 1; time.sleep(1); open(f'out/{k[0]:02d}-{n}.png', 'wb').write(S.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
 W = [None, 0]
+sh('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')   # 가상 폰의 홈 앱이 멈췄다는 창이 화면을 가리지 않게
 def connect():
     for _ in range(40):
         pid = sh('shell', 'pidof', PKG).strip()
@@ -85,7 +86,7 @@ r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)")
 r = js("call('ask',{kind:'문의',note:'시험',contact:'x'.repeat(201)}).then(r=>r.error)"); ok('문의가 서버까지 닿음 (긴 연락처는 거절, 메일은 안 감)', '잠시 뒤' in (r or ''), r)
 from PIL import Image as PI; import base64 as B6, io as IO0
 b0 = IO0.BytesIO(); im0 = PI.new('RGB', (4000, 3000), (200, 60, 40)); im0.paste((20, 60, 200), (0, 0, 2000, 3000)); ex = PI.Exif(); ex[274] = 6; ex[34853] = {1: 'N', 2: (34.0, 0.0, 0.0), 3: 'E', 4: (128.0, 0.0, 0.0)}; im0.save(b0, 'JPEG', exif=ex)
-S.run(['adb', 'exec-in', 'run-as', PKG, 'sh', '-c', "'cat > files/t.jpg'"], input=b0.getvalue(), timeout=60); r = js("call('photoTest').then(r=>r.img||r.error)"); raw = B6.b64decode(r) if len(r or '') > 500 else b''
+open('/tmp/t.jpg', 'wb').write(b0.getvalue()); sh('push', '/tmp/t.jpg', '/data/local/tmp/t.jpg'); sh('shell', 'chmod', '644', '/data/local/tmp/t.jpg'); say('사진 넣기', sh('shell', 'run-as', PKG, 'cp', '/data/local/tmp/t.jpg', 'files/t.jpg'), sh('shell', 'run-as', PKG, 'ls', '-l', 'files')); r = js("call('photoTest').then(r=>r.img||r.error)"); say('앱이 남긴 말', sh('logcat', '-d', '-s', 'WindLog:W')[-500:]); raw = B6.b64decode(r) if len(r or '') > 500 else b''
 im1 = PI.open(IO0.BytesIO(raw)) if raw else None; ok('사진을 바로 세우고 줄임, 찍은 위치 없음', bool(im1) and im1.size == (960, 1280) and b'Exif' not in raw and im1.getpixel((480, 200))[2] > 150 and im1.getpixel((480, 1100))[0] > 150, im1 and (im1.size, im1.getpixel((480, 200))) or r)
 js("window.PP=null;void call('pickPhoto').then(r=>window.PP=r)"); time.sleep(5); shot('사진고르기'); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(3)
 if not js('!!window.PP'): sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(3)
