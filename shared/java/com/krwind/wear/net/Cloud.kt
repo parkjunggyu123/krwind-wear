@@ -29,13 +29,16 @@ import java.util.concurrent.TimeUnit
  * 윈드로그 공통 서버 (입수 중 · 마일리지 랭킹).
  *  - 기록 하나에 시작 한 번, 종료 한 번만 보낸다. 기록하는 동안에는 통신하지 않는다(배터리).
  *  - 보내는 것: 별명 · 세일넘버 · 클럽 · 종목 · 스팟 이름 · 시각 · 거리 · 시간 · 최고 속도 · 2초·5초·10초 최고.
- *  - 좌표와 이동 경로는 어디에서도 보내지 않는다. 심박도 보내지 않는다.
+ *  - 랭킹에는 물 위에서 탄 기록만 올린다. 확인은 이 기기에서 하고([Water]) 서버에는 "맞다"는 답만 보낸다.
+ *  - 좌표와 이동 경로는 이 서버로 보내지 않는다. 심박도 보내지 않는다.
  *  - 공개를 켜지 않은 사람은 서버에 접속하지 않는다.
  */
 object Cloud {
     private const val WORK = "windlog-cloud"
     private const val LIVE_MS = 4L * 60L * 60L * 1000L
     private const val MAX_KMH = 110.0
+    private const val MIN_KM = 0.5
+    private const val WATER_WAIT_MS = 28L * 24L * 60L * 60L * 1000L   // 서버가 30일 지난 기록은 받지 않는다
     private val net = Mutex()
 
     /** 기록 시작. 입수 중을 공개한 사람만 */
@@ -51,15 +54,15 @@ object Cloud {
         val p = CloudPrefs(context)
         if (!p.sharing) return
         val done = if (p.shareRank) finishBody(p.cloudId(s.id), s, endMs, spot) else null
-        if (done != null) enqueue(context, p, "finish_session", done, s.startTs)
+        if (done != null) enqueue(context, p, "finish_session", done, s.startTs, JSONObject().put("id", s.id))
         else if (p.shareLive) enqueue(context, p, "delete_session", JSONObject().put("p_id", p.cloudId(s.id)), s.startTs)
     }
 
-    /** 랭킹에 올릴 수 없는 기록(너무 짧음 · 차 이동이 섞임)이면 null */
+    /** 랭킹에 올릴 수 없는 기록(0.5km 못 됨 · 너무 짧음 · 차 이동이 섞임 · 물 위가 아님)이면 null */
     internal fun finishBody(id: String, s: SessionSummary, endMs: Long, spot: String?): JSONObject? {
         val kmh = s.maxKts * 1.852
         val minutes = (s.elapsedSec / 60L).toInt()
-        if (s.trimSuggested || kmh > MAX_KMH || minutes < 1 || s.distKm < 0.1) return null
+        if (s.trimSuggested || kmh > MAX_KMH || minutes < 1 || s.distKm < MIN_KM || s.water == false) return null
         val end = maxOf(endMs, s.startTs + s.elapsedSec * 1000L)
         val b = s.best.upTo(s.maxKts)
         return JSONObject().put("p_id", id).put("p_sport", s.sportKey).put("p_started", iso(s.startTs)).put("p_ended", iso(end))
@@ -98,12 +101,13 @@ object Cloud {
     }
 
     /** 폰에서 기록을 다듬은 뒤(차 이동 자르기): 예전 것을 빼고 다듬은 값으로 다시 올린다 */
-    fun replaced(context: Context, s: SessionSummary, spot: String?, cloudId: String? = null) {
+    fun replaced(context: Context, s: SessionSummary, spot: String?, cloudId: String? = null, from: Int = 0, to: Int = Int.MAX_VALUE) {
         val p = CloudPrefs(context)
         if (!p.shareRank) return
         val id = cloudId ?: p.cloudId(s.id)
         enqueue(context, p, "delete_session", JSONObject().put("p_id", id), s.startTs)
-        finishBody(id, s, s.startTs + s.elapsedSec * 1000L, spot)?.let { enqueue(context, p, "finish_session", it, s.startTs) }
+        finishBody(id, s, s.startTs + s.elapsedSec * 1000L, spot)
+            ?.let { enqueue(context, p, "finish_session", it, s.startTs, JSONObject().put("id", s.id).put("a", from).put("b", to)) }
     }
 
     /** 누구나 볼 수 있는 것(입수 중 · 랭킹) 읽기. 로그인하지 않는다 */
@@ -189,8 +193,9 @@ object Cloud {
         if (p.sharing || p.refreshToken.isNotEmpty()) wake(context) else p.shareDirty = false
     }
 
-    private fun enqueue(context: Context, p: CloudPrefs, fn: String, body: JSONObject, startMs: Long) {
-        p.add(JSONObject().put("key", UUID.randomUUID().toString()).put("fn", fn).put("body", body).put("at", startMs))
+    /** [track]: 물 위인지 볼 이 기기의 기록 번호와 구간. 서버로는 보내지 않는다 */
+    private fun enqueue(context: Context, p: CloudPrefs, fn: String, body: JSONObject, startMs: Long, track: JSONObject? = null) {
+        p.add(JSONObject().put("key", UUID.randomUUID().toString()).put("fn", fn).put("body", body).put("at", startMs).putOpt("track", track))
         wake(context)
     }
 
@@ -220,12 +225,25 @@ object Cloud {
                     if (p.shareLive != live || p.shareRank != rank) return@withLock false
                     p.shareDirty = false
                 }
+                var later = false
                 for (q in p.queue()) {
                     val body = q.getJSONObject("body")
-                    if (!skip(q, p.queue()) && rpc(p, q.getString("fn"), body).retry) return@withLock false
+                    var fn = q.getString("fn")
+                    val skip = skip(q, p.queue())
+                    val t = q.optJSONObject("track")
+                    if (!skip && t != null) {
+                        val w = Water.of(context, t.getString("id"), t.optInt("a", 0), t.optInt("b", Int.MAX_VALUE))
+                        // 지도를 못 받으면 이것만 남겨 두고 나머지를 보낸다
+                        if (w == null && System.currentTimeMillis() - q.getLong("at") < WATER_WAIT_MS) {
+                            later = true
+                            continue
+                        }
+                        if (w == true) body.put("p_water", true) else fn = "delete_session"
+                    }
+                    if (!skip && rpc(p, fn, if (fn == q.getString("fn")) body else JSONObject().put("p_id", body.getString("p_id"))).retry) return@withLock false
                     p.remove(q.getString("key"))
                 }
-                true
+                !later
             } catch (e: java.io.IOException) {
                 // 원인만 남긴다 (별명·기록 내용은 적지 않는다)
                 Log.w("WindLog", "server: " + e)
@@ -234,8 +252,10 @@ object Cloud {
         }
     }
 
-    /** 늦게 나가게 된 시작 신호: 이미 끝났거나 4시간이 지났으면 보내지 않는다 */
+    /** 늦게 나가게 된 시작 신호: 이미 끝났거나 4시간이 지났으면 보내지 않는다. 종료 신호는 그 뒤에 지웠으면 보내지 않는다 */
     internal fun skip(q: JSONObject, all: List<JSONObject>, now: Long = System.currentTimeMillis()): Boolean {
+        if (q.getString("fn") == "finish_session") return all.dropWhile { it.getString("key") != q.getString("key") }
+            .any { it.getString("fn") == "delete_session" && it.getJSONObject("body").optString("p_id") == q.getJSONObject("body").getString("p_id") }
         if (q.getString("fn") != "start_session") return false
         val id = q.getJSONObject("body").getString("p_id")
         return now - q.getLong("at") > LIVE_MS || all.any { it.getString("fn") != "start_session" && it.getJSONObject("body").optString("p_id") == id }
@@ -268,7 +288,7 @@ object Cloud {
         val out = JSONObject()
         val e = online(context) { p ->
             // 보기만 할 때는 새 로그인을 만들지 않는다
-            if (p.refreshToken.isEmpty() && fn in listOf("my_look", "photos_get")) return@online null
+            if (p.refreshToken.isEmpty() && fn in listOf("my_look", "photos_get", "my_club")) return@online null
             val r = rpc(p, fn, body)
             if (r.ok) out.put("data", org.json.JSONTokener(r.text).nextValue())
             if (r.ok) null else lookError(r.code, r.text)
@@ -281,6 +301,17 @@ object Cloud {
         "bad_text" in t -> "글자는 6글자까지예요. 특수 문자는 못 써요"
         "no_badge" in t -> "아직 받지 않은 배지예요"
         "too_many" in t -> "오늘은 너무 많이 했어요. 내일 다시 해 주세요"
+        "need_google" in t -> "구글을 먼저 연결해 주세요"
+        "no_club" in t -> "소속 클럽을 먼저 정해 주세요"
+        "club_taken" in t -> "이 클럽에는 이미 클럽장이 있어요"
+        "club_moved" in t -> "신청한 뒤에 소속 클럽을 바꾼 사람이에요"
+        "not_chief" in t -> "클럽장만 고칠 수 있어요"
+        "long_intro" in t -> "소개는 80자까지예요"
+        "no_link" in t -> "소개에는 링크와 전화번호를 넣을 수 없어요"
+        "bad_openchat" in t -> "오픈채팅 주소를 다시 봐 주세요"
+        "bad_band" in t -> "밴드 주소를 다시 봐 주세요"
+        "not_admin" in t -> "운영자만 할 수 있어요"
+        "bad_notice" in t -> "제목은 40자, 내용은 2,000자까지예요"
         "bad_photo" in t || "big_photo" in t -> "이 사진은 쓸 수 없어요. 다른 사진으로 해 주세요"
         else -> "잠시 뒤 다시 해 주세요"
     }

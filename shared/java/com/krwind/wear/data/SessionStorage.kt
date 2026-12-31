@@ -367,6 +367,7 @@ object SessionStorage {
             o.put("gear", go)
         }
         if (s.gearLog.size > 1) o.put("gearLog", GearLog.toJson(s.gearLog))
+        if (s.water != null) o.put("water", s.water)
 
         val bt = s.battery
         if (bt != null) {
@@ -480,7 +481,8 @@ object SessionStorage {
                     log = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONArray(i)?.let { it.optLong(0) to it.optInt(1) } }
                 )
             },
-            gearLog = GearLog.fromJson(o.optJSONArray("gearLog"))
+            gearLog = GearLog.fromJson(o.optJSONArray("gearLog")),
+            water = if (o.has("water") && !o.isNull("water")) o.optBoolean("water") else null
         )
     }
 }

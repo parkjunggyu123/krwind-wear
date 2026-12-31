@@ -1,0 +1,130 @@
+'use strict';
+/* 공지 · 업데이트, 클럽 소개와 원정 문의, 클럽장, 운영자 화면.
+   공지는 스스로 뜨지 않는다. 권한은 모두 서버가 확인하고 여기서는 단추만 숨긴다 */
+const CHIEF = '<span class="cf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5l10 3.500L10 12v7z" fill="#ffcf33"/></svg>클럽장</span>';
+const FLAGE = s => `<span class="em" style="width:${s}px;height:${s}px"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M21 4c9 7 13 16 12 25H21z" fill="#fff"/><path d="M18 11c-6 5-9 11-10 18h10z" fill="#6fd0cc"/><path d="M5 34c5 3 8 3 12 0 4 3 8 3 12 0 3 2 4 2 6 1" stroke="#ffcf33" stroke-width="2.600" fill="none" stroke-linecap="round"/></svg></span>`;
+const emblem = (c, s) => c && /^[A-Za-z0-9+/=]+$/.test(c.emblem || '') ? `<span class="em" style="width:${s}px;height:${s}px"><img src="data:image/jpeg;base64,${c.emblem}" alt=""></span>` : FLAGE(s);
+const pageTop = (t, s = '') => `<div class="top" style="justify-content:flex-start"><button class="round" data-back aria-label="뒤로">${ic('back')}</button><div class="f"><h1 style="font-size:20px">${t}</h1>${s ? `<span class="g">${s}</span>` : ''}</div></div>`;
+const ymd = s => { const m = /^(\d+)-(\d+)-(\d+)/.exec(s || ''); return m ? `${+m[1]}년 ${+m[2]}월 ${+m[3]}일` : ''; }, md_ = s => { const m = /^\d+-(\d+)-(\d+)/.exec(s || ''); return m ? `${+m[1]}월 ${+m[2]}일` : ''; };
+/* 서버에 부탁하고 잘 안 되면 말로 알린다. 되면 결과, 안 되면 null */
+async function srv(fn, body, btn) { if (btn) btn.disabled = true; const r = await call('look', { fn, body: body || {} }); if (btn) btn.disabled = false; if (!r || r.error || r.data == null) { toast(r && r.error || '잠시 뒤 다시 해 주세요'); return null; } return r.data; }
+
+/* ───────── 공지 · 업데이트 ───────── */
+const kindTag = k => `<span class="kd ${k === '업데이트' ? 'u' : ''}">${esc(k)}</span>`;
+const newsRow = (n, i, x = '') => `<button class="li" data-ni="${i}" style="min-height:76px"><span class="f"><span class="row" style="gap:7px;margin-bottom:2px">${kindTag(n.kind)}<span class="g">${ymd(n.written_on)}${x}</span></span><b>${esc(n.title)}</b></span><span class="val">›</span></button>`;
+let newsAt = 0;
+async function loadNews() { const L = await open_('notices'); if (Array.isArray(L)) { newsAt = Date.now(); ls.set('wl_news', L); return L; } return null; }
+async function news() {
+  const d = push(`${pageTop('공지 · 업데이트')}<div class="pad" id="nw"></div>`), box = $('#nw', d);
+  const draw = (L, off) => { box.innerHTML = L.length ? `<section class="card">${L.map((n, i) => newsRow(n, i)).join('')}</section>${off ? '<div class="g" style="text-align:center">인터넷이 없어 전에 받은 글을 보여 드려요</div>' : ''}` : `<div class="card empty"><b>${off ? '아직 볼 수 없어요' : '아직 소식이 없어요'}</b>${off ? '인터넷 연결을 확인해 주세요' : '새 소식이 생기면 여기에 올려요'}</div>`; $$('[data-ni]', box).forEach(b => b.onclick = () => newsOne(L[b.dataset.ni])); };
+  const old = ls.get('wl_news', []); if (old.length) draw(old); else box.innerHTML = '<div class="card empty">소식을 보는 중</div>';
+  const L = await loadNews(); if (box.isConnected || stack.some(s => s.d === d)) draw(L || old, !L);
+}
+function newsOne(n) { push(`${pageTop(esc(n.kind))}<div class="pad"><section class="card" style="padding:20px 18px 24px"><div class="row" style="gap:7px">${kindTag(n.kind)}<span class="g">${ymd(n.written_on)}${n.version ? ' · 버전 ' + esc(n.version) : ''}</span></div><div class="h2" style="font-size:21px;line-height:1.35;margin:9px 0 14px">${esc(n.title)}</div><p class="nb1">${esc(n.body)}</p></section></div>`); }
+
+/* ───────── 내 클럽 (서버가 알려 준 것) ───────── */
+async function loadClub() { if (!C.me.login) { C.club = null; return; } if (!C.club) C.club = ls.get('wl_club', null); const r = await call('look', { fn: 'my_club' }); if (r && r.data) { C.club = r.data; ls.set('wl_club', r.data); } }
+const setClub = c => { C.club = c; ls.set('wl_club', c); };
+/* 내 정보에 넣는 줄 */
+function clubRows(li) {
+  const c = C.club && C.me.login ? C.club : null, my = C.me.club; if (!my) return '';
+  const same = c && c.club === my, s = !same ? '' : c.chief ? '소개와 원정 문의 받을 곳 고치기' : c.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : c.ask === 'no' && !c.taken ? '클럽장 신청이 반려됐어요' : c.taken ? '' : '아직 클럽장이 없어요 · 신청할 수 있어요';
+  return `<section class="card">${li('club', same && c.chief ? '내 클럽 관리' : '내 클럽', esc(clubBits(my)[0]), s)}</section>`;
+}
+const adminRow = li => C.club && C.club.admin && C.me.login ? `<section class="card">${li('admin', '운영자', C.club.todo ? C.club.todo + '건 기다림' : '열기', '이 계정에만 보여요')}</section>` : '';
+const openClub = () => C.club && C.club.chief && C.club.club === C.me.club ? manage() : clubSheet(C.me.club);
+
+/* ───────── 누구나 보는 클럽 카드 ───────── */
+const tagsOf = c => (c.tags || []).length ? `<div class="cks">${c.tags.map(t => `<span class="ck on">${esc(t)}</span>`).join('')}</div>` : '';
+const LINKS = [['openchat', '오픈채팅', '카카오톡에서 열려요', /^https:\/\/open\.kakao\.com\/[\w\/-]+$/], ['band', '밴드', '밴드에서 열려요', /^https:\/\/(www\.)?band\.us\/[\w\/@-]+$/]];
+const linksOf = c => LINKS.filter(l => l[3].test(c[l[0]] || ''));
+/* 클럽 이름이 걸린 창(d)의 #cc 자리에 소개를 채운다 */
+async function clubInto(d, name) {
+  const c = await open_('club_card', { p_club: name }), box = $('#cc', d); if (!box) return;
+  const mineC = C.me.club === name, st = C.club && C.club.club === name ? C.club : null;
+  if (!c || !c.club) { box.innerHTML = mineC && C.me.login !== false ? `<div class="card p"><b>${st && st.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : '아직 클럽장이 없어요'}</b><p class="g" style="margin:3px 0 ${st && st.ask === 'wait' ? 0 : 11}px">${st && st.ask === 'no' && st.reply ? '지난 신청 답장: ' + esc(st.reply) : '클럽장은 클럽을 소개하고 원정 문의를 받을 곳을 열어 둘 수 있어요'}</p>${st && st.ask === 'wait' ? '' : '<button class="btn main" data-ask1>클럽장 신청하기</button>'}</div>` : ''; if ($('[data-ask1]', box)) $('[data-ask1]', box).onclick = () => { shut(); askChief(); }; return; }
+  const L = linksOf(c); if (c.emblem && $('#ce', d)) $('#ce', d).innerHTML = emblem(c, 52);
+  box.innerHTML = `<div class="card p" style="display:flex;flex-direction:column;gap:11px">${c.hidden ? '<p class="g">신고가 들어와 소개를 잠시 가렸어요</p>' : (c.intro ? `<p style="font-size:16px;line-height:1.55;font-weight:600">${esc(c.intro)}</p>` : '') + tagsOf(c)}<div class="row" style="gap:7px"><b class="ell" style="max-width:60%">${esc(nameOf({ nickname: c.chief }))}</b>${CHIEF}</div></div>${L.length ? '<button class="btn teal" data-go1>원정 문의</button>' : ''}${c.hidden || !c.intro && !c.emblem && !L.length || st && st.chief ? '' : '<button class="link" data-rep1 style="align-self:center;padding:2px 12px">소개글 신고</button>'}`;
+  if (L.length) $('[data-go1]', box).onclick = () => askTrip(c, L); if ($('[data-rep1]', box)) $('[data-rep1]', box).onclick = () => reportClub(name);
+}
+function askTrip(c, L) {
+  const d = sheet(`<div class="row">${emblem(c, 48)}<div class="f"><div class="h2" style="font-size:20px">원정 문의</div><div class="g">${esc(clubBits(c.club)[0])} 클럽장이 열어 둔 곳이에요</div></div></div><section class="card">${L.map(l => `<a class="li" href="${esc(c[l[0]])}"><span class="f"><b>${l[1]}</b><br><span class="g">${l[2]}</span></span><span class="val">열기 ›</span></a>`).join('')}</section><p class="g" style="line-height:1.6">윈드로그 밖으로 나가요. 입금이나 개인정보를 달라고 하면 조심해 주세요.</p><button class="btn" data-n>닫기</button>`); $('[data-n]', d).onclick = shut;
+}
+/* 지도에 자리가 없는 클럽(하위 클럽 등)이나 랭킹에서 눌렀을 때 */
+function clubSheet(name) {
+  const p = place(name); if (p) return placeSheet(p); const [a, b] = clubBits(name);
+  const d = sheet(`<div class="row"><span id="ce">${FLAGE(52)}</span><div class="f"><div class="h2" style="font-size:20px">${esc(a)}</div><div class="g" style="font-size:14px">클럽${b ? ' · ' + esc(b) : ''}</div></div></div><div id="cc" class="ccb"></div><button class="btn" data-n>닫기</button>`); $('[data-n]', d).onclick = shut; clubInto(d, name);
+}
+function reportClub(name) {
+  const d = sheet(`<div class="h2" style="font-size:20px">무엇이 문제인가요?</div><p class="g" style="font-size:15px">${esc(clubBits(name)[0])}의 소개를 운영자에게 알려요. 누가 신고했는지는 알리지 않아요</p>${['광고나 가격 홍보', '다른 클럽을 깎아내려요', '클럽장이 아닌 것 같아요', '불쾌한 글이나 그림'].map(t => `<button class="btn" data-w="${t}">${t}</button>`).join('')}<button class="btn soft" data-n>취소</button>`);
+  $('[data-n]', d).onclick = shut; $$('[data-w]', d).forEach(b => b.onclick = async () => { if (await srv('report_club', { p_club: name, p_why: b.dataset.w }, b)) { shut(); toast('신고했어요. 확인하고 조치할게요'); } });
+}
+
+/* ───────── 클럽장 신청 ───────── */
+async function askChief() {
+  if (!C.me.asked) { await askPublic(); if (!C.me.asked) return; }
+  const g = C.me.google && !C.me.lost, d = push(`${pageTop('클럽장 신청')}<div class="pad"><section class="card p row">${FLAGE(48)}<div class="f"><b style="font-size:17px">${esc(clubBits(C.me.club)[0])}</b><div class="g">내 소속 클럽 · 아직 클럽장이 없어요</div></div></section><section class="card p"><b>클럽장이 하는 일</b><ul class="ul"><li>클럽 소개와 체크 항목 채우기</li><li>원정 문의 받을 곳 열어 두기</li></ul></section>${g ? '<label class="g">운영자에게 한마디 (안 써도 돼요)<textarea class="t" id="c1" rows="3" maxlength="200" placeholder="예: 클럽 총무를 맡고 있어요"></textarea></label><section class="card p g" style="line-height:1.6;font-size:14px">별명과 클럽 이름이 운영자에게 가요. 소속 클럽을 바꾸면 클럽장도 내려놓게 돼요.</section><button class="btn main" data-y>신청하기</button>' : `<section class="card p" style="line-height:1.6"><b>구글을 먼저 연결해 주세요</b><p class="g" style="font-size:14px">폰을 바꿔도 클럽장이 이어지고, 다른 사람이 클럽장인 척하는 것을 막을 수 있어요</p></section>${C.me.canGoogle ? '<button class="btn main" data-y2>내 정보에서 연결하기</button>' : ''}`}</div>`);
+  if ($('[data-y2]', d)) $('[data-y2]', d).onclick = () => { while (stack.length) pop(); go('me'); };
+  if ($('[data-y]', d)) $('[data-y]', d).onclick = async e => { const r = await srv('ask_chief', { p_note: $('#c1', d).value.trim() }, e.currentTarget); if (!r) return; setClub(r); while (stack.length) pop(); go('me'); toast('신청했어요! 확인하면 여기에 나와요'); };
+}
+
+/* ───────── 내 클럽 관리 ───────── */
+function manage() {
+  const d = push('<div></div>'), draw = () => {
+    const c = C.club || {}, k = c.card || {}, L = linksOf(k), li = (m, t, v, s) => `<button class="li" data-g="${m}"><span class="f"><b>${t}</b><br><span class="g">${s}</span></span><span class="val">${v} ›</span></button>`;
+    d.innerHTML = `${pageTop('내 클럽 관리', esc(clubBits(c.club || '')[0]))}<div class="pad">${k.hidden ? '<div class="gn warn">신고가 들어와 소개를 잠시 가렸어요. 운영자가 확인하고 있어요</div>' : ''}<section class="card">${li('intro', '클럽 소개', '고치기', '엠블럼, 한 줄 소개, 체크 항목')}${li('link', '원정 문의 받을 곳', L.length ? L.length + '곳 열림' : '열기', L.map(l => l[1]).join(' · ') || '오픈채팅이나 밴드로 문의를 받아요')}${li('see', '모두에게 보이는 모습', '보기', '지도에서 클럽을 누르면 나와요')}</section><button class="btn red" data-quit>클럽장 그만두기</button></div>`;
+    const F = { intro: editIntro, link: editLinks, see: () => clubSheet(c.club) }; $$('[data-g]', d).forEach(b => b.onclick = () => F[b.dataset.g]());
+    $('[data-quit]', d).onclick = async () => { if (!await ask('클럽장을 그만둘까요?', '클럽 소개와 원정 문의 주소가 모두 지워져요. 내 기록과 소속은 그대로예요.', '그만두기', 'red')) return; const r = await srv('drop_chief'); if (!r) return; setClub(r); pop(); toast('클럽장을 내려놓았어요'); };
+  }; stack[stack.length - 1].show = draw; draw();
+}
+const TAGS = ['주차 가능', '샤워실', '장비 보관', '원정 환영', '강습 가능'];
+/* 서버와 같은 규칙 (13_clubs.sql) */
+const hasLink = t => /(https?:|www\.|[a-z0-9-]\.(com|net|org|kr|co|me|us|io|gl|ly|shop|store|link|app)([^a-z]|$)|[0-9][0-9 .)-]{7,}[0-9])/i.test(t);
+const cardBody = (k, v) => ({ p: { intro: k.intro || '', tags: k.tags || [], openchat: k.openchat || '', band: k.band || '', ...v } });
+function editIntro() {
+  const k = C.club.card || {}, on = new Set(k.tags || []); let shotE = null, del = false;
+  const d = push(`${pageTop('클럽 소개', esc(clubBits(C.club.club)[0]))}<div class="pad"><section class="card p row"><span id="ee">${emblem(k, 54)}</span><div class="f"><b>엠블럼</b><div class="g">없으면 돛 그림이 보여요</div></div><button class="mini" data-pic>사진 고르기</button></section><div class="note">여기는 홍보·광고 공간이 아닌, 우리 클럽을 따뜻하게 소개하는 공간이에요. 가격 안내나 타 클럽 비교, 외부 판매 링크는 자제해 주세요.</div><label class="g">한 줄 소개<textarea class="t" id="i1" rows="3" maxlength="80" placeholder="예: 주말마다 모여요. 처음 오셔도 자리 안내해 드려요">${esc(k.intro)}</textarea></label><div class="sb" style="margin-top:-6px"><span id="i2" role="alert" style="color:#b8262d;font-weight:700;font-size:14px"></span><span class="g" id="i3"></span></div><div class="g" style="font-weight:700">우리 클럽은요</div><div class="cks big">${TAGS.map(t => `<button class="ck" data-tg="${t}">${t}</button>`).join('')}</div><button class="btn main stick" data-ok>저장</button></div>`), t = $('#i1', d);
+  const f = () => { const bad = hasLink(t.value); $('#i3', d).textContent = `${[...t.value].length} / 80`; $('#i2', d).textContent = bad ? '링크와 전화번호는 넣을 수 없어요' : ''; t.classList.toggle('bad', bad); $('[data-ok]', d).disabled = bad; $$('[data-tg]', d).forEach(b => { const o = on.has(b.dataset.tg); b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); }); };
+  t.oninput = f; $$('[data-tg]', d).forEach(b => b.onclick = () => { const g = b.dataset.tg; on.has(g) ? on.delete(g) : on.add(g); f(); }); f();
+  $('[data-pic]', d).onclick = async () => {
+    if (k.emblem && !shotE && !del) { const q = await new Promise(r => { const e = sheet('<div class="h2" style="font-size:20px">엠블럼</div><button class="btn teal" data-a>다른 사진 고르기</button><button class="btn" data-b>엠블럼 빼기</button><button class="btn soft" data-n>취소</button>', () => r(0)), z = v => () => { sheetClose = null; shut(); r(v); }; $('[data-a]', e).onclick = z(1); $('[data-b]', e).onclick = z(2); $('[data-n]', e).onclick = z(0); }); if (!q) return; if (q === 2) { del = true; $('#ee', d).innerHTML = FLAGE(54); return; } }
+    if (!ls.get('wl_photook', 0)) { if (!await ask('모두에게 보이는 사진이에요', '우리 클럽 엠블럼이나 써도 되는 사진만 올려 주세요. 신고가 들어오면 가려져요. 사진에 숨은 찍은 위치는 올리기 전에 지워요.', '알겠어요')) return; ls.set('wl_photook', 1); }
+    const r = await call('pickPhoto'); if (!r || r.error) return toast(r && r.error || '사진을 열지 못했어요'); if (!r.img) return; const s = await crop('data:image/jpeg;base64,' + r.img, 'face'); if (!s) return; shotE = s.split(',')[1]; del = false; $('#ee', d).innerHTML = emblem({ emblem: shotE }, 54);
+  };
+  $('[data-ok]', d).onclick = async e => { const b = e.currentTarget; let r = await srv('save_club', cardBody(k, { intro: t.value.trim(), tags: [...on], ...(del ? { emblem: false } : {}) }), b); if (!r) return; if (shotE) { r = await srv('save_emblem', { p_data: shotE }, b); if (!r) return; } setClub(r); pop(); toast('저장했어요'); };
+}
+/* 붙여 넣은 글에서 주소만 꺼낸다 (카톡 초대 글을 통째로 넣어도 된다) */
+const pickLink = (k, t) => { const m = (k === 'openchat' ? /https:\/\/open\.kakao\.com\/[\w\/-]+/ : /https:\/\/(?:www\.)?band\.us\/[\w\/@-]+/).exec(t); return m ? m[0].replace(/\/$/, '') : null; };
+function editLinks() {
+  const k = C.club.card || {}, on = Object.fromEntries(LINKS.map(l => [l[0], !!k[l[0]]])), PH_ = { openchat: 'https://open.kakao.com/o/…', band: 'https://band.us/@…' };
+  const d = push(`${pageTop('원정 문의 받을 곳', esc(clubBits(C.club.club)[0]))}<div class="pad">${LINKS.map(l => `<section class="card p"><div class="row"><b class="f">${l[1]}</b><button class="sw" data-o="${l[0]}" role="switch" aria-label="${l[1]} 열기"><i></i></button></div><input class="t" id="l-${l[0]}" style="margin-top:10px;font-size:15px;font-weight:600" maxlength="300" inputmode="url" autocapitalize="off" value="${esc(k[l[0]])}" placeholder="${PH_[l[0]]}" aria-label="${l[1]} 주소"></section>`).join('')}<p class="g" style="line-height:1.6">켠 것만 「원정 문의」에 나와요. 언제든 끌 수 있고, 클럽장을 그만두면 모두 지워져요.</p><button class="btn main" data-ok>저장</button></div>`);
+  const f = () => $$('[data-o]', d).forEach(b => { const o = on[b.dataset.o]; b.classList.toggle('on', o); b.setAttribute('aria-checked', o); $('#l-' + b.dataset.o, d).hidden = !o; }); f(); $$('[data-o]', d).forEach(b => b.onclick = () => { const o = b.dataset.o; on[o] = !on[o]; f(); if (on[o]) $('#l-' + o, d).focus(); });
+  $('[data-ok]', d).onclick = async e => { const v = {}; for (const l of LINKS) { if (!on[l[0]]) { v[l[0]] = ''; continue; } const u = pickLink(l[0], $('#l-' + l[0], d).value); if (!u) return toast(`${l[1]} 주소를 넣어 주세요`); v[l[0]] = u; } const r = await srv('save_club', cardBody(k, v), e.currentTarget); if (!r) return; setClub(r); pop(); toast('저장했어요'); };
+}
+
+/* ───────── 운영자 ───────── */
+async function admin() {
+  const d = push(`${pageTop('운영자', '이 계정에만 보여요')}<div class="pad" id="ad"><div class="card empty">불러오는 중</div></div>`), box = $('#ad', d); let H = null;
+  const draw = () => {
+    box.innerHTML = `<div class="h2" style="padding:0 4px">클럽장 신청</div>${H.asks.map((q, i) => `<section class="card p" style="display:flex;flex-direction:column;gap:11px"><div><b style="font-size:16px">${esc(q.nickname)}${q.sail_no ? ` <span class="tag">${esc(q.sail_no)}</span>` : ''}</b><div class="g">${esc(q.club)} · 기록 ${q.n}번 · ${md_(q.at)}</div></div>${q.note ? `<div class="g qn">${esc(q.note)}</div>` : ''}${q.now !== q.club ? '<div class="g" style="color:#b8262d">신청한 뒤에 소속을 바꿨어요</div>' : ''}<div class="row"><button class="btn soft" data-no="${i}">반려</button><button class="btn main" data-ok="${i}">승인</button></div></section>`).join('') || '<div class="card empty">기다리는 신청이 없어요</div>'}<div class="h2" style="padding:4px 4px 0">소개글 신고</div>${H.reports.map((q, i) => `<section class="card p" style="display:flex;flex-direction:column;gap:11px"><div class="row">${emblem(q.card, 44)}<div class="f"><b style="font-size:16px">${esc(q.club)}</b><div class="g">신고 ${q.n}명 · ${esc(q.why)}</div></div></div>${q.card && q.card.intro ? `<div class="g qn">${esc(q.card.intro)}</div>` : ''}<div class="row"><button class="btn soft" data-rok="${i}">문제없음</button><button class="btn soft" data-rcl="${i}">소개 비우기</button></div><button class="btn red" style="min-height:40px" data-fire="${esc(q.club)}">클럽장 권한 거두기</button></section>`).join('') || '<div class="card empty">신고가 없어요</div>'}<section class="card"><button class="li" data-nn><span class="f"><b>공지 · 업데이트 쓰기</b></span><span class="val">열기 ›</span></button></section>${H.chiefs.length ? `<div class="h2" style="padding:4px 4px 0">지금 클럽장</div><section class="card">${H.chiefs.map(q => `<div class="li"><span class="f"><b>${esc(q.nickname)}</b><br><span class="g">${esc(q.club)}</span></span><button class="mini" data-fire="${esc(q.club)}">거두기</button></div>`).join('')}</section>` : ''}`;
+    const go1 = async (fn, body, b, msg) => { const r = await srv(fn, body, b); if (!r) return; H = r; if (C.club) C.club.todo = H.asks.length + H.reports.length; draw(); toast(msg); };
+    $$('[data-ok]', box).forEach(b => b.onclick = async () => { const q = H.asks[b.dataset.ok]; if (await ask('클럽장으로 승인할까요?', `${esc(q.nickname)} 님이 ${esc(q.club)}의 클럽장이 돼요.`, '승인', 'main')) go1('admin_chief', { p_id: q.id, p_ok: true }, b, '승인했어요'); });
+    $$('[data-no]', box).forEach(b => b.onclick = () => { const q = H.asks[b.dataset.no], e = sheet(`<div class="h2" style="font-size:20px">반려할까요?</div><label class="g">${esc(q.nickname)} 님에게 보이는 이유 (안 써도 돼요)<input class="t" maxlength="100" style="font-size:16px"></label><button class="btn main" data-y>반려</button><button class="btn" data-n>취소</button>`); $('[data-n]', e).onclick = shut; $('[data-y]', e).onclick = () => { const w = $('input', e).value.trim(); shut(); go1('admin_chief', { p_id: q.id, p_ok: false, p_reply: w }, b, '반려했어요'); }; });
+    $$('[data-rok]', box).forEach(b => b.onclick = () => go1('admin_club', { p_club: H.reports[b.dataset.rok].club, p_do: 'ok' }, b, '다시 보이게 했어요'));
+    $$('[data-rcl]', box).forEach(b => b.onclick = async () => { const q = H.reports[b.dataset.rcl]; if (await ask('소개를 비울까요?', '소개글과 엠블럼이 지워져요. 클럽장은 그대로예요.', '비우기', 'red')) go1('admin_club', { p_club: q.club, p_do: 'clear' }, b, '비웠어요'); });
+    $$('[data-fire]', box).forEach(b => b.onclick = async () => { if (await ask('클럽장 권한을 거둘까요?', `${esc(b.dataset.fire)}의 소개와 원정 문의 주소도 함께 지워져요.`, '거두기', 'red')) go1('admin_club', { p_club: b.dataset.fire, p_do: 'fire' }, b, '거뒀어요'); });
+    $('[data-nn]', box).onclick = adminNews;
+  };
+  H = await srv('admin_home'); if (!H) { box.innerHTML = '<div class="card empty"><b>불러오지 못했어요</b>잠시 뒤 다시 열어 주세요</div>'; return; } draw();
+}
+async function adminNews() {
+  const d = push(`${pageTop('공지 · 업데이트 쓰기', '운영자만 쓸 수 있어요')}<div class="pad" id="an"><div class="card empty">불러오는 중</div></div>`), box = $('#an', d); let L = await srv('admin_notices'); if (!L) L = [];
+  const draw = () => { box.innerHTML = `<button class="btn main" data-new>새 글 쓰기</button>${L.length ? `<section class="card">${L.map((n, i) => newsRow(n, i, n.is_published ? '' : ' · <b style="color:var(--org)">초안</b>')).join('')}</section>` : '<div class="card empty">아직 쓴 글이 없어요</div>'}`; $('[data-new]', box).onclick = () => edit({ kind: '공지' }); $$('[data-ni]', box).forEach(b => b.onclick = () => edit(L[b.dataset.ni])); };
+  const edit = n => {
+    let k = n.kind, pb = !!n.is_published; const e = push(`${pageTop(n.id ? '글 고치기' : '새 글')}<div class="pad"><div class="seg">${['공지', '업데이트'].map(x => `<button data-kd="${x}">${x}</button>`).join('')}</div><label class="g" id="n0">버전 (없으면 비워 두세요)<input class="t" id="n1" maxlength="12" value="${esc(n.version)}" placeholder="${esc(C.version)}"></label><label class="g">제목<input class="t" id="n2" maxlength="40" style="font-size:17px" value="${esc(n.title)}"></label><label class="g">내용<textarea class="t" id="n3" rows="9" maxlength="2000" style="font-size:16px;font-weight:600">${esc(n.body)}</textarea></label><section class="card p row"><div class="f"><b>모두에게 보이기</b><div class="g">끄면 나만 보는 초안이에요</div></div><button class="sw" data-pb role="switch" aria-label="모두에게 보이기"><i></i></button></section><button class="btn main" data-ok>저장</button>${n.id ? '<button class="btn red" data-del1>이 글 지우기</button>' : ''}</div>`);
+    const f = () => { $$('[data-kd]', e).forEach(b => b.classList.toggle('on', b.dataset.kd === k)); $('#n0', e).hidden = k !== '업데이트'; $('[data-pb]', e).classList.toggle('on', pb); $('[data-pb]', e).setAttribute('aria-checked', pb); }; f(); $$('[data-kd]', e).forEach(b => b.onclick = () => { k = b.dataset.kd; f(); }); $('[data-pb]', e).onclick = () => { pb = !pb; f(); };
+    const done = (r, m) => { L = r; newsAt = 0; pop(); draw(); toast(m); };
+    $('[data-ok]', e).onclick = async b => { const title = $('#n2', e).value.trim(), body = $('#n3', e).value.trim(); if (!title || !body) return toast('제목과 내용을 적어 주세요'); const r = await srv('admin_notice_save', { p: { id: n.id ? String(n.id) : '', kind: k, version: k === '업데이트' ? $('#n1', e).value.trim() : '', title, body, is_published: pb } }, b.currentTarget); if (r) done(r, pb ? '모두에게 보여요' : '초안으로 저장했어요'); };
+    if (n.id) $('[data-del1]', e).onclick = async () => { if (!await ask('이 글을 지울까요?', '지우면 되돌릴 수 없어요.', '지우기', 'red')) return; const r = await srv('admin_notice_delete', { p_id: n.id }); if (r) done(r, '지웠어요'); };
+  }; draw();
+}

@@ -65,7 +65,10 @@ class CloudTest {
     fun 짧거나_차가_섞인_기록은_랭킹에_안_올린다() {
         assertNull(Cloud.finishBody("id", summary(car = true), 0, null))
         assertNull(Cloud.finishBody("id", summary(sec = 30), 0, null))
-        assertNull(Cloud.finishBody("id", summary(dist = 40.0), 0, null))
+        assertNull(Cloud.finishBody("id", summary(dist = 490.0), 0, null))
+        assertNotNull(Cloud.finishBody("id", summary(dist = 500.0), 0, null))
+        assertNull(Cloud.finishBody("id", summary().copy(water = false), 0, null))
+        assertNotNull(Cloud.finishBody("id", summary().copy(water = true), 0, null))
         assertNull(Cloud.finishBody("id", summary(max = 70f), 0, null))
         assertNotNull(Cloud.finishBody("id", summary(), 0, null))
     }
@@ -81,6 +84,31 @@ class CloudTest {
         val old = q("start_session", now - 5 * 3_600_000L)
         assertTrue(Cloud.skip(old, listOf(old), now))
         assertFalse(Cloud.skip(q("finish_session", 0), emptyList(), now))
+        // 확인을 기다리는 사이 지웠거나 다듬었으면 예전 종료 신호는 버린다
+        val f = q("finish_session", now)
+        assertTrue(Cloud.skip(f, listOf(f, q("delete_session", now)), now))
+        assertFalse(Cloud.skip(f, listOf(q("delete_session", now), f), now))
+    }
+
+    @Test
+    fun 물_위인지_고르게_20곳을_본다() {
+        val sea = 0xffaad3df.toInt()
+        val land = 0xfff2efe9.toInt()
+        assertTrue(Water.wet(sea) && Water.wet(0xffb4c9ca.toInt()))
+        assertFalse(Water.wet(land) || Water.wet(0xffadd19e.toInt()) || Water.wet(0xffffffff.toInt()) || Water.wet(0xffdde2e5.toInt()))
+        // 동쪽으로 가는 길. 앞 1,000점은 한자리에 서 있었다
+        val stay = List(1000) { doubleArrayOf(34.0, 127.0) }
+        val go = List(200) { doubleArrayOf(34.0, 127.0 + it * 0.0005) }
+        val p = Water.pick(stay + go)
+        assertEquals(20, p.size)
+        assertTrue(p[0][1] > 127.0 && p.zipWithNext().all { (a, b) -> b[1] > a[1] })
+        fun map(part: Double): (Int, Int, Int) -> ((Int, Int) -> Int)? = { _, x, _ ->
+            { px, _ -> if ((x + px / 256.0) / 32768 * 360 - 180 < 127.0 + 0.0995 * part) sea else land }
+        }
+        assertEquals(true, Water.check(stay + go, map(0.65)))
+        assertEquals(false, Water.check(stay + go, map(0.55)))
+        assertEquals(null, Water.check(stay + go) { _, _, _ -> null })
+        assertEquals(null, Water.check(emptyList(), map(1.0)))
     }
 
     @Test

@@ -476,6 +476,7 @@ private fun HistoryRow(summary: SessionSummary, unit: String, expanded: Boolean,
             if (summary.trimSuggested && summary.trimNote != null) {
                 HText("⚠ " + summary.trimNote, color = KW.Amber, size = 11.5.sp, weight = FontWeight.Bold, maxLines = 4)
             }
+            if (summary.water == false) HText("물 위에서 탄 기록이 아닌 것 같아 랭킹에 안 올렸어요", color = KW.Amber, size = 11.5.sp, weight = FontWeight.Bold, maxLines = 4)
             HText("GPX: " + summary.gpxFileName, color = KW.LockDim, size = 11.sp, weight = FontWeight.Bold)
         }
     }

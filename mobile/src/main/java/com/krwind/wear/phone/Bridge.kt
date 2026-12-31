@@ -14,6 +14,7 @@ import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.data.Sports
 import com.krwind.wear.net.Cloud
 import com.krwind.wear.net.CloudPrefs
+import com.krwind.wear.net.Water
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,6 +99,8 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             val id = o.getString("id")
             val t = o.optJSONObject("trim")
             PhoneStore.put(a, id, "trim" to t)
+            // 구간이 달라지면 물 위인지도 그 구간으로 다시 본다
+            SessionStorage.update(a, id) { it.copy(water = null) }
             val s = SessionStorage.loadIndex(a).first { it.id == id }
             val n = if (t == null) s else s.copy(
                 startTs = t.getLong("startTs"), elapsedSec = t.getLong("sec"), distM = t.getDouble("m"),
@@ -105,9 +108,12 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
                 best = BestSpeeds(best2sKts = kts(t, "b2"), best5sKts = kts(t, "b5"), best10sKts = kts(t, "b10"))
             )
             val m0 = PhoneStore.meta(a, id)
-            Cloud.replaced(a, n, m0.optString("spot").ifEmpty { null }, m0.optString("cid").ifEmpty { null })
+            Cloud.replaced(a, n, m0.optString("spot").ifEmpty { null }, m0.optString("cid").ifEmpty { null }, t?.optInt("a", 0) ?: 0, t?.optInt("b", Int.MAX_VALUE) ?: Int.MAX_VALUE)
             true
         }
+        // 아직 모르는 기록이 물 위였는지 확인한다. 새로 알게 된 개수
+        "water" -> Water.sweep(a) { PhoneStore.meta(a, it).has("trim") } + trimmed()
+        "waterTest" -> if (BuildConfig.DEBUG) Water.spot(a, o.getDouble("lat"), o.getDouble("lon")) else null
         "remove" -> {
             val id = o.getString("id")
             val s = SessionStorage.loadIndex(a).first { it.id == id }
@@ -181,6 +187,18 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         else -> null
     }.let { if (it == Unit) true else it }
 
+    /** 자른 기록은 남긴 구간만 본다 */
+    private suspend fun trimmed(): Int {
+        var n = 0
+        for (s in SessionStorage.loadIndex(a)) {
+            if (s.water != null) continue
+            val t = PhoneStore.meta(a, s.id).optJSONObject("trim") ?: continue
+            if (Water.of(a, s.id, t.optInt("a", 0), t.optInt("b", Int.MAX_VALUE)) == null) break
+            n++
+        }
+        return n
+    }
+
     private fun kts(o: JSONObject, k: String): Float? = if (o.has(k) && !o.isNull(k)) o.getDouble(k).toFloat() else null
 
     private fun result(e: String?): JSONObject = me().put("error", e)
@@ -221,7 +239,8 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
     }
 
     private companion object {
-        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "photos_get", "rider_profile")
-        val LOOK = setOf("my_look", "save_look", "save_photo", "photos_get", "report_look")
+        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "photos_get", "rider_profile", "notices", "club_card")
+        val LOOK = setOf("my_look", "save_look", "save_photo", "photos_get", "report_look", "my_club", "ask_chief", "drop_chief", "save_club", "save_emblem", "report_club",
+            "admin_home", "admin_chief", "admin_club", "admin_notices", "admin_notice_save", "admin_notice_delete")
     }
 }
