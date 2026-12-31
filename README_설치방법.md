@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.8.0 (versionCode 120)** — 내 정보에 「Google로 계속하기」: 지금 쓰던 별명·기록·워치 연결을 그대로 구글 계정에 묶음. 웹 Client ID 는 `server.properties` 의 `googleWebClientId`(비어 있으면 버튼이 안 나옴). Client Secret 은 넣지 않는다. 익명으로도 그대로 쓸 수 있음. 바람 화면의 「안내」 버튼은 「클럽 정보」·「스팟 정보」로. 새 저장 칸은 `windlog_cloud` 의 `google`·`google_lost` 뿐.
+>
 > **폰 v0.7.2 (versionCode 117)** — 앱 안에 사용설명서: 내 정보 → 사용설명서, 기록이 하나도 없을 때는 첫 화면에서도 열림. 인터넷 없이 보임. 저장값은 그대로.
 >
 > **폰 v0.7.1 (versionCode 116)** — 내 정보에 「건의 · 문의하기」: 건의·고장·문의를 적으면 운영자 메일로 감(로그인 없이, 폰 종류와 앱 버전만 함께). 새 저장 칸 `wl_ask`(적던 말)만 더함.
@@ -287,7 +289,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1006** · versionName **1.15.0** / 폰 versionCode **117** · versionName **0.7.2** |
+| 앱 버전 | 워치 versionCode **1006** · versionName **1.15.0** / 폰 versionCode **120** · versionName **0.8.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

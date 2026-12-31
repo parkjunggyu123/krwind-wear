@@ -52,6 +52,33 @@ class CloudPrefs(context: Context) {
         sp.edit().putString("access", access).putString("refresh", refresh).putLong("access_until", untilMs).commit()
     }
 
+    /** 연결한 구글 메일 (이 폰의 화면에만 가려서 보여 준다). 비어 있으면 익명 로그인 */
+    val google: String get() = sp.getString("google", "") ?: ""
+
+    /** 구글 로그인이 풀려서 다시 로그인해야 하면 true. 그동안 보낼 것은 쌓아 둔다 */
+    var googleLost: Boolean
+        get() = sp.getBoolean("google_lost", false)
+        set(v) = sp.edit().putBoolean("google_lost", v).apply()
+
+    /** 익명 로그인을 구글 로그인으로 한 번에 바꾼다 */
+    fun setGoogle(email: String, access: String, refresh: String, untilMs: Long) {
+        sp.edit().putString("google", email).remove("google_lost").putString("access", access).putString("refresh", refresh).putLong("access_until", untilMs).commit()
+    }
+
+    /** 서버에 있던 공개 설정을 이 기기에 맞춘다 */
+    fun adoptShare(live: Boolean, rank: Boolean) {
+        sp.edit().putBoolean("asked", true).putBoolean("share_live", live).putBoolean("share_rank", rank).apply()
+    }
+
+    /** 로그아웃: 사람에 관한 것만 잊는다. 기록 번호를 만드는 값(salt)은 남겨서 다시 로그인해도 같은 기록이 두 번 올라가지 않는다 */
+    fun logout() {
+        synchronized(LOCK) {
+            val e = sp.edit()
+            for (k in listOf("access", "refresh", "access_until", "google", "google_lost", "nickname", "sail_no", "club", "asked", "share_live", "share_rank", "share_dirty", "queue")) e.remove(k)
+            e.commit()
+        }
+    }
+
     /** 기록 번호 → 서버 번호. 같은 기록은 언제 다시 보내도 같은 번호라 두 번 세지 않는다 */
     fun cloudId(sessionId: String): String {
         val salt = sp.getString("salt", null) ?: UUID.randomUUID().toString().also { sp.edit().putString("salt", it).commit() }

@@ -17,10 +17,12 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 36       // Play 2026-08-31 부터 폰 앱은 36 이상 필수 (워치는 35)
-        versionCode = 117    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
-        versionName = "0.7.2"
+        versionCode = 120    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
+        versionName = "0.8.0"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
+        // 구글로 계속하기. 비어 있으면 버튼이 나오지 않는다
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${server.getProperty("googleWebClientId", "").trim()}\"")
     }
 
     // 워치와 함께 쓰는 코드(GPS 계산 · 기록 저장 · 서버)와 종목 그림
@@ -52,5 +54,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // 워치 기록을 폰으로 옮기기 (워치 ↔ 폰 연결)
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    // 구글로 계속하기 (계정 고르기 창)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

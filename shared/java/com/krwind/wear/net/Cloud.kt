@@ -207,6 +207,8 @@ object Cloud {
     internal suspend fun flush(context: Context): Boolean = withContext(Dispatchers.IO) {
         net.withLock {
             val p = CloudPrefs(context)
+            // 다시 로그인할 때까지 쌓아 둔다
+            if (p.googleLost) return@withLock true
             try {
                 if (p.shareDirty) {
                     val live = p.shareLive
@@ -227,7 +229,7 @@ object Cloud {
             } catch (e: java.io.IOException) {
                 // 원인만 남긴다 (별명·기록 내용은 적지 않는다)
                 Log.w("WindLog", "server: " + e)
-                false
+                p.googleLost
             }
         }
     }
@@ -264,13 +266,106 @@ object Cloud {
         }
     }
 
+    // ------------------------------------------------------------------ 구글로 계속하기 (폰)
+
+    /** 합칠지 물어보는 동안만 들고 있는 구글 로그인. 저장하지 않는다 */
+    private class Held(val email: String, val access: String, val refresh: String, val untilMs: Long)
+    private var held: Held? = null
+
+    /**
+     * 구글 로그인을 지금 라이더에 잇는다. 끝까지 성공해야 이 폰의 로그인을 바꾼다.
+     * 돌려주는 것: {how} 성공 · {ask: {phone, google}} 합칠지 물어보기 · {error} 화면에 보여 줄 말
+     * [idToken] 이 없으면 방금 물어본 합치기를 이어서 한다.
+     */
+    suspend fun googleLogin(context: Context, idToken: String?, nonce: String, email: String, merge: Boolean): JSONObject = withContext(Dispatchers.IO) {
+        net.withLock {
+            val p = CloudPrefs(context)
+            fun no(m: String) = JSONObject().put("error", m)
+            try {
+                if (p.google.isNotEmpty() && !p.googleLost) return@withLock no("이미 연결돼 있어요")
+                val h = if (idToken == null) held ?: return@withLock no("다시 눌러 주세요") else {
+                    if (p.googleLost && p.google != email) return@withLock no("전에 연결한 ${maskEmail(p.google)} 계정으로 로그인해 주세요")
+                    val r = post("/auth/v1/token?grant_type=id_token", JSONObject().put("provider", "google").put("id_token", idToken).put("nonce", nonce), null)
+                    if (r.retry && r.code != 401) return@withLock no("서버가 바빠요. 잠시 뒤 다시")
+                    if (!r.ok) {
+                        Log.w("WindLog", "google: " + r.code)
+                        return@withLock no("구글 로그인이 아직 준비되지 않았어요")
+                    }
+                    val o = JSONObject(r.text)
+                    Held(email, o.getString("access_token"), o.getString("refresh_token"), System.currentTimeMillis() + (o.optLong("expires_in", 3600L) - 120L) * 1000L)
+                }
+                // 이 폰이 서버에 쓰던 익명 로그인이 있으면 연결표를 받아 함께 낸다
+                var ticket: String? = null
+                if (p.refreshToken.isNotEmpty() && p.google.isEmpty()) {
+                    val t = rpc(p, "google_ticket", JSONObject())
+                    if (!t.ok) return@withLock no("서버가 바빠요. 잠시 뒤 다시")
+                    ticket = JSONObject(t.text).getString("ticket")
+                }
+                val r = post("/rest/v1/rpc/google_link", JSONObject().putOpt("p_ticket", ticket).put("p_merge", merge), h.access)
+                if (!r.ok) return@withLock no("서버가 바빠요. 잠시 뒤 다시")
+                val o = JSONObject(r.text)
+                if (!o.optBoolean("ok")) return@withLock when (o.optString("why")) {
+                    "merge" -> {
+                        held = h
+                        JSONObject().put("ask", o)
+                    }
+                    "other_google" -> no("이 폰의 기록은 이미 다른 구글 계정에 연결돼 있어요")
+                    else -> no("다시 눌러 주세요")
+                }
+                held = null
+                p.setGoogle(h.email, h.access, h.refresh, h.untilMs)
+                val me = o.getJSONObject("me")
+                keepProfile(p, Reply(200, me.toString()))
+                if (!p.shareDirty && !(me.isNull("share_live") && me.isNull("share_rank"))) p.adoptShare(me.optBoolean("share_live"), me.optBoolean("share_rank"))
+                if (ticket != null) p.add(JSONObject().put("key", UUID.randomUUID().toString()).put("fn", "google_done").put("body", JSONObject().put("p_ticket", ticket)).put("at", System.currentTimeMillis()))
+                wake(context)
+                JSONObject().put("how", o.optString("how"))
+            } catch (e: Exception) {
+                Log.w("WindLog", "google: " + e.javaClass.simpleName)
+                no(if (e is Busy) "서버가 바빠요. 잠시 뒤 다시" else "인터넷 연결을 확인해 주세요")
+            }
+        }
+    }
+
+    /** 합치지 않기로 함: 들고 있던 구글 로그인을 버린다. 이 폰은 그대로다 */
+    suspend fun googleCancel() = withContext(Dispatchers.IO) {
+        val h = held ?: return@withContext
+        held = null
+        signOut(h.access)
+    }
+
+    /** 구글 로그아웃. 못 보낸 기록이 남아 있으면 "queue" 를 돌려주고 멈춘다. 이 폰의 기록은 지우지 않는다 */
+    suspend fun logout(context: Context, force: Boolean): String? {
+        val p = CloudPrefs(context)
+        if (!force && (p.shareDirty || p.queue().isNotEmpty())) flush(context)
+        return withContext(Dispatchers.IO) {
+            net.withLock {
+                if (!force && p.queue().isNotEmpty()) return@withLock "queue"
+                val t = p.accessToken
+                p.logout()
+                signOut(t)
+                null
+            }
+        }
+    }
+
+    private fun signOut(token: String) {
+        try {
+            if (token.isNotEmpty()) post("/auth/v1/logout?scope=local", JSONObject(), token)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 어깨너머로 보이지 않게: parkjg@gmail.com → pa•••@gmail.com */
+    fun maskEmail(e: String): String = if ('@' !in e) "" else e.substringBefore('@').take(2) + "•••@" + e.substringAfter('@')
+
     private suspend fun online(context: Context, f: (CloudPrefs) -> String?): String? = withContext(Dispatchers.IO) {
         net.withLock {
             try {
                 f(CloudPrefs(context))
             } catch (e: Exception) {
                 Log.w("WindLog", "server: " + e)
-                if (e is Busy) "서버가 바빠요. 잠시 뒤 다시" else "인터넷 연결을 확인해 주세요"
+                if (e is Lost) "구글 로그인이 풀렸어요. 내 정보에서 다시 로그인해 주세요" else if (e is Busy) "서버가 바빠요. 잠시 뒤 다시" else "인터넷 연결을 확인해 주세요"
             }
         }
     }
@@ -285,7 +380,10 @@ object Cloud {
     // ------------------------------------------------------------------ 통신
 
     /** 인터넷은 되는데 서버가 받아 주지 않음 */
-    private class Busy(m: String) : java.io.IOException(m)
+    private open class Busy(m: String) : java.io.IOException(m)
+
+    /** 구글 로그인이 풀림. 새 익명 로그인을 몰래 만들지 않고 다시 로그인하기를 기다린다 */
+    private class Lost : Busy("google login")
 
     internal class Reply(val code: Int, val text: String) {
         val ok get() = code in 200..299
@@ -300,17 +398,22 @@ object Cloud {
 
     /** 로그인. 처음에는 가입 없이 익명으로 시작한다 */
     private fun token(p: CloudPrefs, renew: Boolean): String {
+        if (p.googleLost) throw Lost()
         if (!renew && p.accessToken.isNotEmpty() && System.currentTimeMillis() < p.accessUntilMs) return p.accessToken
         if (p.refreshToken.isNotEmpty()) {
             val r = post("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", p.refreshToken), null)
             if (r.ok) return keep(p, r)
+            if (p.google.isNotEmpty() && r.code in 400..403) {
+                p.googleLost = true
+                throw Lost()
+            }
             if (r.retry && r.code != 401) throw Busy("login " + r.code)
         }
         val r = post("/auth/v1/signup", JSONObject(), null)
         if (!r.ok) throw Busy("signup " + r.code)
         val t = keep(p, r)
         // 새로 만든 로그인에는 공개 여부가 비어 있으므로 다시 알린다
-        post("/rest/v1/rpc/set_sharing", JSONObject().put("p_live", p.shareLive).put("p_rank", p.shareRank), t)
+        if (p.asked) post("/rest/v1/rpc/set_sharing", JSONObject().put("p_live", p.shareLive).put("p_rank", p.shareRank), t)
         if (p.nickname.isNotEmpty()) {
             post("/rest/v1/rpc/save_profile", JSONObject().put("p_nickname", p.nickname).put("p_sail_no", p.sailNo).put("p_club", p.club), t)
         }

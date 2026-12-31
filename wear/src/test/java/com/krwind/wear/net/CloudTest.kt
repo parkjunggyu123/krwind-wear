@@ -42,6 +42,13 @@ class CloudTest {
     }
 
     @Test
+    fun 메일은_가려서_보여_준다() {
+        assertEquals("pa•••@gmail.com", Cloud.maskEmail("parkjg@example.com".replace("example", "gmail")))
+        assertEquals("a•••@x.kr", Cloud.maskEmail("a@x.kr"))
+        assertEquals("", Cloud.maskEmail(""))
+    }
+
+    @Test
     fun 폰으로_옮길_때_줄였다_풀어도_같다() {
         val b = ByteArray(300_000) { (it * 7 % 251).toByte() }
         assertTrue(WatchLink.unzip(WatchLink.zip(b)).contentEquals(b))

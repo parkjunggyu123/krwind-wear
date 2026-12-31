@@ -83,6 +83,7 @@ js("call('restore')"); time.sleep(4); shot('불러오기창'); ok('백업 고르
 i = js('R[0].id'); js(f"call('remove',{{id:'{i}'}})"); js('reload()'); ok('기록 지우기', js('R.length') == 1)
 r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)"); ok('틀린 연결 숫자', '달라요' in (r or ''), r)
 r = js("call('ask',{kind:'문의',note:'시험',contact:'x'.repeat(201)}).then(r=>r.error)"); ok('문의가 서버까지 닿음 (긴 연락처는 거절, 메일은 안 감)', '잠시 뒤' in (r or ''), r)
+r = js("call('google',{}).then(r=>JSON.stringify([r.canGoogle,r.error,r.google,r.nick!=null]))"); ok('웹 Client ID 가 없으면 구글 단추를 숨기고 그대로 씀', r == '[false,"구글 로그인은 아직 준비 중이에요","",true]' or r.startswith('[true'), r)
 r = js("call('wipe').then(r=>r.error||'ok')"); ok('서버 기록 모두 지움', r == 'ok', r); ok('랭킹에서도 사라짐', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>!L.some(x=>x.nickname==='%s'))" % name, 20))
 sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '-s', '7', '1200', t=180); time.sleep(3); c = sh('logcat', '-d', '-b', 'crash'); ok('마구 눌러도 안 꺼짐', PKG not in c, c[:2500]); shot('마구누른뒤')
 connect(); ok('마구 누른 뒤 서버 흔적 지움', js("call('wipe').then(r=>r.error||'ok')") == 'ok')

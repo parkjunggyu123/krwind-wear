@@ -130,6 +130,16 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         }
         "profile" -> result(Cloud.saveProfile(a, o.getString("nick"), o.optString("sail"), o.optString("club")))
         "pair" -> result(Cloud.pairAccept(a, o.getString("code")))
+        "google" -> try {
+            // merge: 방금 물어본 합치기를 이어서 한다 (계정을 다시 고르지 않는다)
+            val r = if (o.optBoolean("merge")) Cloud.googleLogin(a, null, "", "", true)
+            else GoogleLogin.ask(a).let { Cloud.googleLogin(a, it.idToken, it.nonce, it.email, false) }
+            me().put("how", r.optString("how")).put("ask", r.optJSONObject("ask")).put("error", r.opt("error"))
+        } catch (e: GoogleLogin.Stop) {
+            me().put("stop", true).put("error", e.message?.ifEmpty { null })
+        }
+        "googleNo" -> Cloud.googleCancel()
+        "logout" -> result(Cloud.logout(a, o.optBoolean("force")))
         "refresh" -> {
             val p = Cloud.profile(a)
             me().put("devices", p?.optInt("devices") ?: 0).put("ok", p != null)
@@ -174,6 +184,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         val p = CloudPrefs(a)
         return JSONObject().put("asked", p.asked).put("live", p.shareLive).put("rank", p.shareRank).put("nick", p.nickname)
             .put("sail", p.sailNo).put("club", p.club).put("login", p.refreshToken.isNotEmpty())
+            .put("canGoogle", GoogleLogin.ready).put("google", Cloud.maskEmail(p.google)).put("lost", p.googleLost)
     }
 
     private fun init(): JSONObject {

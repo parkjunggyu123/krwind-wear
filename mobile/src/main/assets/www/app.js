@@ -509,7 +509,7 @@ P.wind = async () => {
     $$('[data-st]').forEach(x => x.onclick = () => { ls.set('wl_step', +x.dataset.st); draw(); }); $('[data-ni]').onclick = () => { ls.set('wl_night', night ? 0 : 1); draw(); }; $('[data-un]').onclick = () => { ls.set('wl_wunit', kt() ? 'ms' : 'kt'); draw(1); top(); };
   };
   const own = p.pin ? `<section class="card p"><b>${esc(PIN)}</b><div class="g">${p.lat.toFixed(3)}, ${p.lon.toFixed(3)} · ${esc(p.region)}</div><div class="row" style="margin-top:10px"><button class="btn teal" data-keep style="min-height:44px">내 장소로 저장</button><button class="btn soft" data-rep style="min-height:44px">등록 요청</button></div></section>` : p.own ? `<div class="sb" style="padding:0 4px"><span class="g">내 장소 · ${esc(p.region)}</span><button class="link" data-drop style="padding:0;color:#b8262d">지우기</button></div>` : '';
-  $('#wb').innerHTML = own + `<section class="card" id="ws" style="background:var(--navy);color:#fff;padding:13px 16px"></section>${infoOf(p) ? `<details class="card info"><summary><span class="f"><b>${infoLbl(p)[1]}</b> ${windChips(infoOf(p).wind || '')}</span><span class="more">안내</span></summary><div class="in">${infoRows(p, 1)}</div></details>` : ''}<div class="chips" id="wdays" style="margin:0 -14px">${Array.from({ length: Math.min(10, Math.floor(w.time.length / 24)) }, (_, k) => `<button class="chip" data-d="${k}">${dn(k)}</button>`).join('')}</div>
+  $('#wb').innerHTML = own + `<section class="card" id="ws" style="background:var(--navy);color:#fff;padding:13px 16px"></section>${infoOf(p) ? `<details class="card info"><summary><span class="f"><b>${infoLbl(p)[1]}</b> ${windChips(infoOf(p).wind || '')}</span><span class="more">${p.club ? '클럽' : '스팟'} 정보</span></summary><div class="in">${infoRows(p, 1)}</div></details>` : ''}<div class="chips" id="wdays" style="margin:0 -14px">${Array.from({ length: Math.min(10, Math.floor(w.time.length / 24)) }, (_, k) => `<button class="chip" data-d="${k}">${dn(k)}</button>`).join('')}</div>
 <section class="card" style="padding:12px 0 10px;overflow:hidden"><div class="chips" id="wm" style="padding:0 12px 8px"></div><div class="chips" id="wo" style="padding:0 12px 10px"></div><div id="wt2"></div><p class="g" style="padding:8px 14px 0">옆으로 밀면 다음 날이 나와요. ☆을 누르면 그 예보가 맨 위로 와요</p></section><section class="card p" id="wd"></section>
 <div class="g" style="text-align:center">${w.old ? '인터넷이 없어 ' : ''}${clock(w.at)}에 받은 예보 · 날씨 자료 Open-Meteo${w.off !== 32400 ? '<br>시간은 모두 <b>그곳 시각</b>이에요 (한국보다 ' + Math.abs(9 - w.off / 3600) + '시간 ' + (w.off < 32400 ? '느려요' : '빨라요') + ')' : ''}<br>물때 시각은 어림값이라 항해에 쓰면 안 돼요</div>`;
   draw(); top(); if (p.pin) { $('[data-keep]').onclick = () => saveOwn(p.lat, p.lon); $('[data-rep]').onclick = () => report(p.lat, p.lon); } if (p.own) $('[data-drop]').onclick = () => dropOwn(p.name);
@@ -574,10 +574,39 @@ function rider(x) {
 }
 const join = () => C.me.rank ? '' : `<div class="card p row"><div class="f"><b>나도 랭킹에 올리기</b><div class="g">거리·시간·속도만 올라가요</div></div>${sw(0, 'rank', '랭킹에 올리기')}</div>`;
 
+/* ───────── 구글로 계속하기 ───────── */
+const G_ICON = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" style="flex:none"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+function googleCard() {
+  const m = C.me, btn = t => `<button class="gbtn" data-google>${G_ICON}<span>${t}</span></button>`;
+  if (m.google && !m.lost) return `<section class="card p row gok">${G_ICON}<div class="f"><b>구글 연결됨</b><div class="g ell" style="font-size:14px">${esc(m.google)}</div></div><button class="mini" data-logout style="background:var(--bg);color:var(--navy)">로그아웃</button></section>`;
+  if (!m.canGoogle) return '';
+  if (m.lost) return `<section class="card p" style="display:flex;flex-direction:column;gap:11px;box-shadow:inset 0 0 0 2px #e9a90c"><div><b>구글 로그인이 풀렸어요</b><div class="g">다시 로그인하면 못 보낸 기록까지 올라가요. 폰 안의 기록은 그대로예요</div></div>${btn('Google로 다시 로그인')}<button class="link" data-logout style="padding:4px;font-size:14px">로그아웃하고 그냥 쓰기</button></section>`;
+  return `<section class="card p" style="display:flex;flex-direction:column;gap:11px"><div><b>폰을 바꿔도 이어서 쓰기</b><div class="g">별명과 랭킹이 구글 계정에 묶여요. 지금 별명과 기록은 그대로예요</div></div>${btn('Google로 계속하기')}</section>`;
+}
+async function google(merge) {
+  if (C.live && C.live.on) return toast('기록을 끝낸 뒤에 해 주세요');
+  $$('[data-google]').forEach(b => b.disabled = true); const r = await call('google', { merge: !!merge }); $$('[data-google]').forEach(b => b.disabled = false);
+  if (!r) return toast('잠시 뒤 다시 해 주세요'); if (r.ask) return mergeAsk(r.ask); if (r.error) return toast(r.error); if (r.stop) return;
+  C.me = r; ls.set('wl_watch', 0); if (tab === 'me') P.me(); toast(r.how === 'back' ? `${r.nick || '내 정보'} 돌아왔어요!` : r.how === 'merged' ? '하나로 합쳤어요!' : '구글에 연결했어요!'); if (!r.asked) { await askPublic(); go(tab); }
+}
+/* 이 폰에도, 구글 계정에도 기록이 있을 때 */
+function mergeAsk(q) {
+  const box = (t, x, s) => `<div class="card p" style="flex:1;min-width:0;text-align:center"><div class="g" style="font-size:14px;font-weight:800">${t}</div><div class="ell" style="font-size:18px;font-weight:900">${esc(x.nickname)}</div><div class="g" style="font-size:14px">랭킹 기록 ${+x.n}개<br>${(+x.km).toFixed(1)} km</div>${s}</div>`;
+  const d = sheet(`<div class="h2" style="font-size:20px">기록을 하나로 합칠까요?</div><p class="g" style="font-size:15px">이 구글 계정으로 쓰던 윈드로그가 이미 있어요</p><div class="row" style="gap:10px;align-items:stretch">${box('이 폰', q.phone, '')}${box('구글 계정', q.google, '')}</div><p class="g" style="font-size:15px">합치면 별명은 <b>${esc(q.google.nickname)}</b> 하나로 쓰고, 연결한 워치도 함께 와요. 다시 나눌 수는 없어요</p><button class="btn teal" data-y>합치기</button><button class="btn" data-n>취소 · 지금 그대로 쓰기</button>`, () => { if (!yes) call('googleNo'); }); let yes = 0;
+  $('[data-y]', d).onclick = () => { yes = 1; shut(); toast('합치는 중'); google(1); }; $('[data-n]', d).onclick = shut;
+}
+async function logout(force) {
+  if (C.live && C.live.on) return toast('기록을 끝낸 뒤에 해 주세요');
+  if (!force && !await ask('구글에서 로그아웃할까요?', '이 폰 안의 기록은 그대로 남아요. 별명과 랭킹은 서버에 있다가 다시 로그인하면 돌아와요.', '로그아웃', 'main')) return;
+  const r = await call('logout', { force: !!force }); if (!r) return toast('잠시 뒤 다시 해 주세요');
+  if (r.error === 'queue') { if (await ask('아직 못 보낸 기록이 있어요', '지금 로그아웃하면 그 기록은 랭킹에 안 올라가요. 인터넷을 연결하고 다시 하면 올라가요. 폰 안의 기록은 지워지지 않아요.', '그래도 로그아웃', 'red')) logout(1); return; }
+  if (r.error) return toast(r.error); C.me = r; ls.set('wl_watch', 0); go(tab); toast('로그아웃했어요');
+}
+
 /* ───────── 5 내 정보 ───────── */
 P.me = () => {
   const m = C.me, n = m.nick || '별명 없음', li = (k, t, v, s = '') => `<button class="li" data-m="${k}"><span class="f"><b>${t}</b>${s ? `<br><span class="g">${s}</span>` : ''}</span><span class="val">${v} ›</span></button>`;
-  $('#view').innerHTML = `<div class="top"><h1>내 정보</h1></div><div class="pad"><section class="card p row"><div style="width:62px;height:62px;border-radius:31px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;flex:none">${esc([...(m.nick || '나')][0])}</div><div class="f"><div class="ell" style="font-size:21px;font-weight:900">${esc(n)}</div><div class="g" style="font-size:14px">${esc([m.sail, m.club].filter(Boolean).join(' · ')) || '세일넘버와 클럽을 넣어 보세요'}</div></div><button class="mini" data-m="edit">고치기</button></section>
+  $('#view').innerHTML = `<div class="top"><h1>내 정보</h1></div><div class="pad"><section class="card p row"><div style="width:62px;height:62px;border-radius:31px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;flex:none">${esc([...(m.nick || '나')][0])}</div><div class="f"><div class="ell" style="font-size:21px;font-weight:900">${esc(n)}</div><div class="g" style="font-size:14px">${esc([m.sail, m.club].filter(Boolean).join(' · ')) || '세일넘버와 클럽을 넣어 보세요'}</div></div><button class="mini" data-m="edit">고치기</button></section>${googleCard()}
 <section class="card">${li('pair', '갤럭시 워치', ls.get('wl_watch', 0) ? '연결됨' : '연결하기', '랭킹에서 워치와 폰을 한 사람으로')}${li('pull', '워치 기록 가져오기', '지금 가져오기', '기록을 끝내면 저절로 넘어와요')}<div class="li"><span class="f"><b>입수 중에 보여 주기</b><br><span class="g">별명·종목·스팟 이름</span></span>${sw(m.live, 'live', '입수 중에 보여 주기')}</div><div class="li"><span class="f"><b>랭킹에 올리기</b><br><span class="g">거리·시간·속도</span></span>${sw(m.rank, 'rank', '랭킹에 올리기')}</div></section>
 <section class="card">${li('base', '지금 타는 곳', esc(short(base().name)))}${li('report', '클럽·스팟 등록', '요청하기')}${li('sports', '내 종목', mine().length + '개')}${li('gear', '내 장비', '등록 · 고치기')}${li('unit', '속도 단위', U())}${li('buzz', '새 최고 속도 진동', C.buzz === false ? '끔' : '켬', '기록 중에 최고 속도를 넘으면 떨려요')}${li('backup', '기록 백업', '파일로 저장', '기록 전부를 압축 파일 하나로')}${li('restore', '백업 불러오기', '파일 고르기', '있던 기록은 그대로 두고 없는 것만 더해요')}</section>
 <section class="card">${li('guide', '사용설명서', '보기', '처음이면 여기부터 · 인터넷 없이도 보여요')}${li('ask', '건의 · 문의하기', '보내기', '있으면 좋을 기능, 고장, 궁금한 점')}</section>
@@ -585,7 +614,7 @@ ${m.login ? `<button class="btn red" data-m="wipe">서버의 내 정보 지우�
   const F = { edit: profile, pair, pull: async () => { toast('워치를 찾는 중'); const x = await call('watchPull'); if (!x || x.error) return toast('잠시 뒤 다시 해 주세요'); if (x.n) return; toast(x.nodes ? '새 기록이 있으면 곧 넘어와요' : '워치가 안 보여요. 블루투스와 워치 앱을 확인해 주세요'); }, report: () => report(null, null), ask: askUs, guide, sports: () => mySports(), base: () => pickBase(), restore: () => call('restore'), gear: gearSports, buzz: async () => { C.buzz = C.buzz === false; await call('buzz', { on: C.buzz }); P.me(); }, unit: async () => { C.unit = C.unit === 'kmh' ? 'kts' : 'kmh'; await call('unit', { v: C.unit }); P.me(); }, backup: () => R.length ? call('backup') : toast('아직 저장할 기록이 없어요'), wipe: async () => { if (await ask('서버의 내 정보를 지울까요?', '별명과 랭킹에 올린 기록이 모두 지워져요. 연결한 워치에서 올린 것도 지워져요. 폰 안의 기록은 그대로예요.', '모두 지우기', 'red')) { const r = await call('wipe'); if (r.error) toast(r.error); else { C.me = r; ls.set('wl_watch', 0); toast('지웠어요'); } P.me(); } } };
   $$('[data-m]').forEach(b => b.onclick = F[b.dataset.m]); if (m.login) refresh();
 };
-async function refresh() { const r = await call('refresh'); if (!r || !r.ok) return; const w = r.devices > 1 ? 1 : 0, ch = w !== ls.get('wl_watch', 0) || r.nick !== C.me.nick; C.me = r; ls.set('wl_watch', w); if (ch && !stack.length && $('#sheet').hidden && (tab === 'me' || tab === 'home')) go(tab); }
+async function refresh() { const r = await call('refresh'); if (r && r.lost && !C.me.lost) { C.me = r; if (!stack.length && $('#sheet').hidden && tab === 'me') go(tab); } if (!r || !r.ok) return; const w = r.devices > 1 ? 1 : 0, ch = w !== ls.get('wl_watch', 0) || r.nick !== C.me.nick; C.me = r; ls.set('wl_watch', w); if (ch && !stack.length && $('#sheet').hidden && (tab === 'me' || tab === 'home')) go(tab); }
 function profile(v) {
   if (!C.me.asked) return askPublic().then(() => go(tab)); v = v || { nick: C.me.nick, sail: C.me.sail, club: C.me.club }; const [cn, cs] = clubBits(v.club || '');
   const d = sheet(`<div class="h2">내 정보 고치기</div><label class="g">별명 (12글자까지)<input class="t" id="p1" maxlength="12" value="${esc(v.nick)}"></label><label class="g">세일넘버 (없으면 비워 두세요)<input class="t" id="p2" maxlength="10" value="${esc(v.sail)}"></label><div class="g">클럽</div><button class="card li" data-club><span class="f"><b>${esc(cn) || '없음'}</b>${cs ? `<br><span class="g">${esc(cs)}</span>` : ''}</span><span class="val">바꾸기 ›</span></button><button class="btn main" data-ok>저장</button>`);
@@ -637,7 +666,7 @@ window.WL = {
 };
 document.addEventListener('click', e => {
   if (e.target.id === 'sheet') return shut(); const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tab) go(D.tab); else if ('back' in D) pop(); else if (D.rec) detail(D.rec); else if ('start' in D) startFlow(); else if ('all' in D) allRecords(); else if ('guide' in D) guide(); else if ('pair' in D) pair(); else if (D.sw) flip(D.sw); else if (D.sp) { setSport(D.sp); go(tab); } else if ('mysp' in D) mySports(); else if ('base' in D) pickBase();
+  if (D.tab) go(D.tab); else if ('back' in D) pop(); else if (D.rec) detail(D.rec); else if ('start' in D) startFlow(); else if ('all' in D) allRecords(); else if ('guide' in D) guide(); else if ('google' in D) google(); else if ('logout' in D) logout(); else if ('pair' in D) pair(); else if (D.sw) flip(D.sw); else if (D.sp) { setSport(D.sp); go(tab); } else if ('mysp' in D) mySports(); else if ('base' in D) pickBase();
 });
 /* 자판이 올라와 화면이 줄면 쓰던 칸을 가운데로 */
 addEventListener('resize', () => { const a = document.activeElement; if (a && a.matches('#sheet input,#sheet textarea')) setTimeout(() => a.scrollIntoView({ block: 'center' }), 60); });
