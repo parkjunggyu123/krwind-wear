@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -16,6 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -32,6 +34,7 @@ import com.krwind.wear.net.Cloud
 import com.krwind.wear.phone.Bridge
 import com.krwind.wear.phone.PhoneRecordingService
 import com.krwind.wear.phone.PhoneStore
+import com.krwind.wear.phone.Photos
 import com.krwind.wear.phone.WatchInbox
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +73,29 @@ class MainActivity : ComponentActivity() {
                 -1
             }
             js("WL.restored($n)")
+        }
+    }
+
+    private var picking: CompletableDeferred<Uri?>? = null
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { picking?.complete(it) }
+
+    /** 프로필 사진 고르기. 작게 줄이고 새로 그린 그림만 화면에 준다. 원본과 숨은 정보(찍은 위치)는 넘기지 않는다 */
+    suspend fun pickPhoto(): JSONObject {
+        picking?.complete(null)
+        val d = CompletableDeferred<Uri?>()
+        picking = d
+        withContext(Dispatchers.Main) { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        return readPhoto(d.await() ?: return JSONObject())
+    }
+
+    fun readPhoto(uri: Uri): JSONObject {
+        return try {
+            val bytes = java.io.ByteArrayOutputStream()
+            Photos.small(contentResolver, uri, 1280).compress(Bitmap.CompressFormat.JPEG, 88, bytes)
+            JSONObject().put("img", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+        } catch (e: Throwable) {
+            android.util.Log.w("WindLog", "photo: " + e.javaClass.simpleName)
+            JSONObject().put("error", "이 사진은 열 수 없어요. 다른 사진으로 해 주세요")
         }
     }
 

@@ -83,6 +83,19 @@ js("call('restore')"); time.sleep(4); shot('불러오기창'); ok('백업 고르
 i = js('R[0].id'); js(f"call('remove',{{id:'{i}'}})"); js('reload()'); ok('기록 지우기', js('R.length') == 1)
 r = js("call('pairx')"); r = js("call('pair',{code:'000000'}).then(r=>r.error)"); ok('틀린 연결 숫자', '달라요' in (r or ''), r)
 r = js("call('ask',{kind:'문의',note:'시험',contact:'x'.repeat(201)}).then(r=>r.error)"); ok('문의가 서버까지 닿음 (긴 연락처는 거절, 메일은 안 감)', '잠시 뒤' in (r or ''), r)
+from PIL import Image as PI; import base64 as B6, io as IO0
+b0 = IO0.BytesIO(); im0 = PI.new('RGB', (4000, 3000), (200, 60, 40)); im0.paste((20, 60, 200), (0, 0, 2000, 3000)); ex = PI.Exif(); ex[274] = 6; ex[34853] = {1: 'N', 2: (34.0, 0.0, 0.0), 3: 'E', 4: (128.0, 0.0, 0.0)}; im0.save(b0, 'JPEG', exif=ex)
+S.run(['adb', 'exec-in', 'run-as', PKG, 'sh', '-c', "'cat > files/t.jpg'"], input=b0.getvalue(), timeout=60); r = js("call('photoTest').then(r=>r.img||r.error)"); raw = B6.b64decode(r) if len(r or '') > 500 else b''
+im1 = PI.open(IO0.BytesIO(raw)) if raw else None; ok('사진을 바로 세우고 줄임, 찍은 위치 없음', bool(im1) and im1.size == (960, 1280) and b'Exif' not in raw and im1.getpixel((480, 200))[2] > 150 and im1.getpixel((480, 1100))[0] > 150, im1 and (im1.size, im1.getpixel((480, 200))) or r)
+js("window.PP=null;void call('pickPhoto').then(r=>window.PP=r)"); time.sleep(5); shot('사진고르기'); sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(3)
+if not js('!!window.PP'): sh('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(3)
+ok('사진을 안 고르고 닫아도 됨', js('JSON.stringify(window.PP)') == '{}', js('JSON.stringify(window.PP)'))
+v0 = js("call('look',{fn:'save_look',body:{p:{text:'KR89',color:2,bg:'crew',worn:'tester'}}}).then(r=>JSON.stringify(r))"); READY = '준비 중' not in (v0 or ''); say('프로필 서버', '적용됨' if READY else '아직', v0)
+if READY:
+    v0 = json.loads(v0)['data']; ok('프로필 저장', v0['text'] == 'KR89' and v0['worn'] == 'tester' and any(x['k'] == 'tester' for x in v0['badges']), v0)
+    p1 = js("(async()=>{const s=await crop0();const r=await call('look',{fn:'save_photo',body:{p_kind:'face',p_data:s}});return JSON.stringify(r.data?[r.data.photo,r.data.pub]:r)})()".replace('crop0()', "new Promise(async z=>{const g=await call('photoTest'),i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=320;c.getContext('2d').drawImage(i,0,0,320,427);z(c.toDataURL('image/jpeg',.85).split(',')[1])};i.src='data:image/jpeg;base64,'+g.img})")); q1 = json.loads(p1); ok('사진 올리기', isinstance(q1, list) and bool(q1[0]), p1)
+    if isinstance(q1, list): ok('남이 보는 프로필과 사진', js(f"open_('rider_profile',{{p_pub:'{q1[1]}'}}).then(async o=>o&&o.nickname==='{name}'&&o.photo==='{q1[0]}'&&(await open_('photos_get',{{p_ids:[o.photo]}}))[0].data.length>1000)"), p1); ok('숨은 정보가 있으면 서버가 거절', '쓸 수 없어요' in (js("call('look',{fn:'save_photo',body:{p_kind:'face',p_data:btoa('\\xff\\xd8\\xffExif'+'a'.repeat(400)+'\\xff\\xd9')}}).then(r=>r.error||'')") or ''))
+    js("lookAt=0;go('me')"); time.sleep(4); shot('배지축하'); js("while(stack.length)pop()"); js("lookAt=Date.now();go('me')"); time.sleep(2); shot('내프로필')
 js("go('me')"); ok('구글 단추가 보임', js("C.me.canGoogle&&!!document.querySelector('[data-google]')")); shot('구글단추'); old = js('C.me.nick')
 js("window.GR=null;void call('google',{}).then(r=>window.GR=r)"); time.sleep(8); shot('구글창'); say('구글 창:', js("JSON.stringify(window.GR&&[window.GR.error,window.GR.stop])"))
 for _ in range(3):

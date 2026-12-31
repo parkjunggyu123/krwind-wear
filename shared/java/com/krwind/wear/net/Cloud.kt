@@ -263,6 +263,28 @@ object Cloud {
     internal fun waitText(t: String): String = Regex("nickname_wait:\\d{4}-(\\d\\d)-(\\d\\d)").find(t)?.destructured
         ?.let { (m, d) -> "별명은 ${m.toInt()}월 ${d.toInt()}일부터 바꿀 수 있어요" } ?: "별명은 30일에 한 번 바꿀 수 있어요"
 
+    /** 폰: 프로필 꾸미기 · 사진 · 신고. {data} 또는 {error: 화면에 보여 줄 말} */
+    suspend fun look(context: Context, fn: String, body: JSONObject): JSONObject {
+        val out = JSONObject()
+        val e = online(context) { p ->
+            // 보기만 할 때는 새 로그인을 만들지 않는다
+            if (p.refreshToken.isEmpty() && fn in listOf("my_look", "photos_get")) return@online null
+            val r = rpc(p, fn, body)
+            if (r.ok) out.put("data", org.json.JSONTokener(r.text).nextValue())
+            if (r.ok) null else lookError(r.code, r.text)
+        }
+        return if (e == null) out else JSONObject().put("error", e)
+    }
+
+    internal fun lookError(code: Int, t: String): String = when {
+        code == 404 -> "아직 준비 중이에요. 조금만 기다려 주세요"
+        "bad_text" in t -> "글자는 6글자까지예요. 특수 문자는 못 써요"
+        "no_badge" in t -> "아직 받지 않은 배지예요"
+        "too_many" in t -> "오늘은 너무 많이 했어요. 내일 다시 해 주세요"
+        "bad_photo" in t || "big_photo" in t -> "이 사진은 쓸 수 없어요. 다른 사진으로 해 주세요"
+        else -> "잠시 뒤 다시 해 주세요"
+    }
+
     /** 서버에 있는 내 정보와 기록을 모두 지운다 (워치 안의 기록은 그대로) */
     suspend fun deleteAll(context: Context): String? = online(context) { p ->
         if (p.refreshToken.isNotEmpty() && !rpc(p, "delete_me", JSONObject()).ok) "잠시 뒤 다시 해 주세요"

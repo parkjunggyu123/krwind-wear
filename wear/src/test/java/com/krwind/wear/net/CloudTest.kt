@@ -48,6 +48,8 @@ class CloudTest {
         assertEquals("", Cloud.maskEmail(""))
         assertEquals("별명은 1월 5일부터 바꿀 수 있어요", Cloud.waitText("{\"code\":\"P0001\",\"message\":\"nickname_wait:2027-01-05\"}"))
         assertEquals("별명은 30일에 한 번 바꿀 수 있어요", Cloud.waitText("nickname_wait"))
+        assertEquals("글자는 6글자까지예요. 특수 문자는 못 써요", Cloud.lookError(400, "{\"message\":\"bad_text\"}"))
+        assertEquals("아직 준비 중이에요. 조금만 기다려 주세요", Cloud.lookError(404, ""))
     }
 
     @Test

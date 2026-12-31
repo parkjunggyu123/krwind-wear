@@ -139,6 +139,9 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             me().put("stop", true).put("error", e.message?.ifEmpty { null })
         }
         "googleNo" -> Cloud.googleCancel()
+        // 프로필 꾸미기 · 신고. 화면이 부를 수 있는 것만
+        "look" -> if (o.getString("fn") in LOOK) Cloud.look(a, o.getString("fn"), o.optJSONObject("body") ?: JSONObject()) else null
+        "pickPhoto" -> a.pickPhoto()
         "logout" -> result(Cloud.logout(a, o.optBoolean("force")))
         "refresh" -> {
             val p = Cloud.profile(a)
@@ -166,6 +169,8 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "watchPull" -> JSONObject().put("n", WatchInbox.collect(a)).put("nodes", WatchInbox.ask(a))
         // 가상 폰 시험용: 워치가 보낸 것처럼 넣어 본다
         "watchTest" -> BuildConfig.DEBUG && WatchInbox.save(a, o.getString("id"), o.getString("summary"), o.getString("gpx").toByteArray(), o.optString("cid"))
+        // 가상 폰 시험용: 앱 폴더에 넣어 둔 사진을 고른 것처럼 줄여 본다
+        "photoTest" -> if (BuildConfig.DEBUG) a.readPhoto(android.net.Uri.fromFile(java.io.File(a.filesDir, "t.jpg"))) else null
         "unit" -> prefs.unit = o.getString("v")
         "buzz" -> prefs.buzzOn = o.getBoolean("on")
         "gpx" -> a.shareGpx(o.getString("id"))
@@ -216,6 +221,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
     }
 
     private companion object {
-        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs")
+        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "photos_get", "rider_profile")
+        val LOOK = setOf("my_look", "save_look", "save_photo", "photos_get", "report_look")
     }
 }

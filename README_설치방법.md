@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.9.0 (versionCode 130)** — **프로필과 배지**: 랭킹·입수 중에서 이름을 누르면 프로필. 프로필 그림은 글자(세일넘버)나 사진, 배경 6가지+창단 테스터 전용+내 사진, 이름 옆 배지. 배지는 창단 테스터·첫 입수·100km·1,000km(서버 `10_profile.sql` 이 계산). 신고·차단, 구글 로그인 뒤 별명 묻기. 새 저장 칸은 화면의 `wl_look`·`wl_badges`·`wl_block`·`wl_photook` 뿐이고 기존 칸은 그대로.
+>
 > **폰 v0.8.2 (versionCode 122)** — 웹 Client ID 를 넣어 「Google로 계속하기」 버튼이 나옴. 실제 로그인은 Supabase 의 Google 제공자를 켜야 됨.
 >
 > **폰 v0.8.1 (versionCode 121) · 워치 v1.15.1 (versionCode 1007)** — **별명은 30일에 한 번**(처음 정하기는 자유, 바꾼 뒤 24시간 안에 한 번 더, 쓰던 별명은 30일 보관). 규칙은 서버(`windlog-server/9_nickname.sql`)가 지키고 앱은 언제부터 되는지 알려 줌. 폰에서 별명을 바꾼 뒤 워치에서 세일넘버만 고쳐도 옛 별명으로 되돌아가지 않음. 저장 칸 변화 없음.
@@ -293,7 +295,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1007** · versionName **1.15.1** / 폰 versionCode **122** · versionName **0.8.2** |
+| 앱 버전 | 워치 versionCode **1007** · versionName **1.15.1** / 폰 versionCode **130** · versionName **0.9.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---
