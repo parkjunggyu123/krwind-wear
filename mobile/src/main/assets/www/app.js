@@ -617,10 +617,10 @@ ${m.login ? `<button class="btn red" data-m="wipe">서버의 내 정보 지우�
 async function refresh() { const r = await call('refresh'); if (r && r.lost && !C.me.lost) { C.me = r; if (!stack.length && $('#sheet').hidden && tab === 'me') go(tab); } if (!r || !r.ok) return; const w = r.devices > 1 ? 1 : 0, ch = w !== ls.get('wl_watch', 0) || r.nick !== C.me.nick; C.me = r; ls.set('wl_watch', w); if (ch && !stack.length && $('#sheet').hidden && (tab === 'me' || tab === 'home')) go(tab); }
 function profile(v) {
   if (!C.me.asked) return askPublic().then(() => go(tab)); v = v || { nick: C.me.nick, sail: C.me.sail, club: C.me.club }; const [cn, cs] = clubBits(v.club || '');
-  const d = sheet(`<div class="h2">내 정보 고치기</div><label class="g">별명 (12글자까지)<input class="t" id="p1" maxlength="12" value="${esc(v.nick)}"></label><label class="g">세일넘버 (없으면 비워 두세요)<input class="t" id="p2" maxlength="10" value="${esc(v.sail)}"></label><div class="g">클럽</div><button class="card li" data-club><span class="f"><b>${esc(cn) || '없음'}</b>${cs ? `<br><span class="g">${esc(cs)}</span>` : ''}</span><span class="val">바꾸기 ›</span></button><button class="btn main" data-ok>저장</button>`);
+  const d = sheet(`<div class="h2">내 정보 고치기</div><label class="g">별명 (12글자까지)<input class="t" id="p1" maxlength="12" value="${esc(v.nick)}"><span style="display:block;margin-top:6px;font-size:14px">30일에 한 번 바꿀 수 있어요. 바꾼 뒤 24시간 안에는 한 번 더 고칠 수 있어요.</span></label><label class="g">세일넘버 (없으면 비워 두세요)<input class="t" id="p2" maxlength="10" value="${esc(v.sail)}"></label><div class="g">클럽</div><button class="card li" data-club><span class="f"><b>${esc(cn) || '없음'}</b>${cs ? `<br><span class="g">${esc(cs)}</span>` : ''}</span><span class="val">바꾸기 ›</span></button><button class="btn main" data-ok>저장</button>`);
   const grab = () => { v.nick = $('#p1', d).value.trim(); v.sail = $('#p2', d).value.trim(); };
   $('[data-club]', d).onclick = () => { grab(); pickClub(v); };
-  $('[data-ok]', d).onclick = async e => { const b = e.currentTarget; grab(); b.disabled = true; const r = await call('profile', v); b.disabled = false; if (r.error) return toast(r.error); C.me = r; shut(); go(tab); toast('저장했어요'); };
+  $('[data-ok]', d).onclick = async e => { const b = e.currentTarget; grab(); b.disabled = true; const r = await call('profile', v); b.disabled = false; if (r.error) { if (/^별명은 .*바꿀 수/.test(r.error)) $('#p1', d).value = v.nick = C.me.nick; return toast(r.error); } C.me = r; shut(); go(tab); toast('저장했어요'); };
 }
 /* 소속 클럽 고르기. up 이 있으면 그곳의 하위 클럽 */
 function pickClub(v, up) {

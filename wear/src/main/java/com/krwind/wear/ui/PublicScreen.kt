@@ -185,7 +185,7 @@ fun PublicSettings(onBack: () -> Unit) {
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 WText("공개 · 별명", color = KW.Teal, size = 17.sp, weight = FontWeight.ExtraBold)
-                if (msg.isNotEmpty()) WText(msg, color = KW.Amber, size = 13.sp, weight = FontWeight.Bold)
+                if (msg.isNotEmpty()) WText(msg, color = KW.Amber, size = 13.sp, weight = FontWeight.Bold, maxLines = 2)
             }
         }
         item {
@@ -206,7 +206,7 @@ fun PublicSettings(onBack: () -> Unit) {
         if (open) {
             item {
                 val v = remember(rev) { p.nickname }
-                SettingRow("별명", v.ifEmpty { "정하기" }, on = v.isNotEmpty()) { nameInput("별명 (12글자까지)") }
+                SettingRow("별명", v.ifEmpty { "정하기" }, on = v.isNotEmpty(), note = "30일에 한 번 바꿔요") { nameInput("별명 (12글자까지)") }
             }
             item {
                 val v = remember(rev) { p.sailNo }

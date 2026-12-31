@@ -243,19 +243,25 @@ object Cloud {
 
     /** 별명·세일넘버·클럽 저장. 잘되면 null, 아니면 화면에 보여 줄 말 */
     suspend fun saveProfile(context: Context, nickname: String, sailNo: String, club: String): String? = online(context) { p ->
-        // 별명을 아직 안 정했으면 서버가 지어 준 이름을 그대로 쓴다
-        val name = nickname.ifBlank { JSONObject(rpc(p, "my_profile", JSONObject()).text).getString("nickname") }
+        // 별명을 아직 안 정했거나 이번에 안 고쳤으면 서버에 있는 별명을 그대로 쓴다.
+        // (폰에서 바꾼 뒤 워치가 옛 별명을 다시 보내 바꾸기 횟수를 쓰는 일을 막는다)
+        val name = nickname.takeUnless { it.isBlank() || it == p.nickname } ?: JSONObject(rpc(p, "my_profile", JSONObject()).text).getString("nickname")
         val r = rpc(p, "save_profile", JSONObject().put("p_nickname", name).put("p_sail_no", sailNo).put("p_club", club))
         if (r.ok) {
             keepProfile(p, r)
             null
         } else when {
+            "nickname_wait" in r.text -> waitText(r.text)
             "nickname_taken" in r.text -> "이미 있는 별명이에요"
             "bad_nickname" in r.text -> "별명은 12글자까지예요"
             "bad_sail_no" in r.text -> "세일넘버는 10글자까지예요"
             else -> "잠시 뒤 다시 해 주세요"
         }
     }
+
+    /** 서버가 알려 준 날짜(nickname_wait:2027-01-30)를 화면에 보여 줄 말로 */
+    internal fun waitText(t: String): String = Regex("nickname_wait:\\d{4}-(\\d\\d)-(\\d\\d)").find(t)?.destructured
+        ?.let { (m, d) -> "별명은 ${m.toInt()}월 ${d.toInt()}일부터 바꿀 수 있어요" } ?: "별명은 30일에 한 번 바꿀 수 있어요"
 
     /** 서버에 있는 내 정보와 기록을 모두 지운다 (워치 안의 기록은 그대로) */
     suspend fun deleteAll(context: Context): String? = online(context) { p ->

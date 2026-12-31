@@ -46,6 +46,8 @@ class CloudTest {
         assertEquals("ho•••@example.com", Cloud.maskEmail("hong@example.com"))
         assertEquals("a•••@x.kr", Cloud.maskEmail("a@x.kr"))
         assertEquals("", Cloud.maskEmail(""))
+        assertEquals("별명은 1월 5일부터 바꿀 수 있어요", Cloud.waitText("{\"code\":\"P0001\",\"message\":\"nickname_wait:2027-01-05\"}"))
+        assertEquals("별명은 30일에 한 번 바꿀 수 있어요", Cloud.waitText("nickname_wait"))
     }
 
     @Test
