@@ -99,6 +99,14 @@ object Water {
         return near(170, 211, 223) || near(180, 201, 202)
     }
 
+    /** 해변 모래(#fff1ba)와 그 위의 무늬 */
+    internal fun sand(c: Int): Boolean {
+        val r = c shr 16 and 255
+        val g = c shr 8 and 255
+        val b = c and 255
+        return r >= 235 && g in 218..246 && b in 165..212 && r - b >= 40
+    }
+
     internal fun check(track: List<DoubleArray>, tile: (Int, Int, Int) -> ((Int, Int) -> Int)?): Boolean? {
         if (track.isEmpty()) return null
         val seen = HashMap<Long, (Int, Int) -> Int>()
@@ -108,16 +116,20 @@ object Water {
             val a = at(p[0], p[1])
             val t = seen.getOrPut(a[0].toLong() shl 32 or a[1].toLong()) { tile(ZOOM, a[0], a[1]) ?: return null }
             // 글자나 점선이 지나는 자리를 견디도록 둘레 7×7 픽셀의 절반을 본다
-            var n = 0
-            var w = 0
-            for (dx in -3..3) for (dy in -3..3) {
-                val x = a[2] + dx
-                val y = a[3] + dy
-                if (x !in 0..255 || y !in 0..255) continue
-                n++
-                if (wet(t(x, y))) w++
+            fun count(r: Int, step: Int, hit: (Int) -> Boolean): Float {
+                var n = 0
+                var w = 0
+                for (dx in -r..r step step) for (dy in -r..r step step) {
+                    val x = a[2] + dx
+                    val y = a[3] + dy
+                    if (x !in 0..255 || y !in 0..255) continue
+                    n++
+                    if (hit(t(x, y))) w++
+                }
+                return if (n == 0) 0f else w / n.toFloat()
             }
-            if (w * 2 >= n) yes++
+            // 물가의 모래사장은 밀물 때 물이다. 서핑·SUP 는 이 위에서도 탄다 (둘레 100m 안에 물이 넉넉히 보일 때만)
+            if (count(3, 1, ::wet) >= .5f || count(3, 1, ::sand) >= .3f && count(27, 3, ::wet) >= .15f) yes++
         }
         return yes >= spots.size * NEED
     }

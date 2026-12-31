@@ -109,6 +109,14 @@ class CloudTest {
         assertEquals(false, Water.check(stay + go, map(0.55)))
         assertEquals(null, Water.check(stay + go) { _, _, _ -> null })
         assertEquals(null, Water.check(emptyList(), map(1.0)))
+        // 물가의 모래사장은 물로 보고, 물이 멀리 있는 모래밭은 아니다
+        val sand = 0xfffff1ba.toInt()
+        assertTrue(Water.sand(sand))
+        assertFalse(Water.sand(land) || Water.sand(sea) || Water.sand(0xffffffff.toInt()) || Water.sand(0xfffcd6a4.toInt()) && Water.wet(0xfffcd6a4.toInt()))
+        val c = Water.at(34.0, 127.0)
+        fun beach(gap: Int): (Int, Int, Int) -> ((Int, Int) -> Int)? = { _, _, _ -> { px, _ -> if (px > c[2] + gap || px < c[2] - gap) sea else sand } }
+        assertEquals(true, Water.check(listOf(doubleArrayOf(34.0, 127.0)), beach(10)))
+        assertEquals(false, Water.check(listOf(doubleArrayOf(34.0, 127.0)), beach(60)))
     }
 
     @Test
