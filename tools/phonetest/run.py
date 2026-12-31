@@ -162,6 +162,16 @@ with sync_playwright() as pw:
     for w, h in ((360, 640), (390, 844), (933, 616)):
         p = page(w, h); p.click('nav [data-tab=me]'); p.click('[data-m=ask]'); shot(p, f'문의-{w}'); p.click('#sheet [data-y]'); ok('짧으면 안 보냄', p.evaluate('window.ASKED') is None); p.click('#sheet [data-a="고장"]'); p.fill('#a1', '지도가 <b>안</b> 나와요\n두 번째 줄'); p.evaluate('WL.back()'); p.click('[data-m=ask]'); ok('적던 말이 남아 있음', p.input_value('#a1').startswith('지도가')); p.evaluate('window.OFF=1'); p.click('#sheet [data-y]'); p.wait_for_timeout(200); ok('못 보내면 알려 줌', '인터넷' in p.inner_text('#a3') and p.inner_text('#sheet [data-y]') == '다시 보내기'); p.evaluate('window.OFF=0'); p.click('#sheet [data-a="고장"]'); p.fill('#a2', 'me@example.com'); p.click('#sheet [data-y]'); p.wait_for_timeout(300)
         ok('보내면 닫힘', p.evaluate('ASKED.kind') == '고장' and p.evaluate('ASKED.contact') == 'me@example.com' and p.locator('#sheet').is_hidden() and '보냈어요' in p.inner_text('#toast')); p.click('[data-m=ask]'); ok('보낸 뒤에는 빈칸', p.input_value('#a1') == ''); ok('문의 오류 0', not p.errs, p.errs); p.context.close()
+    # 사용설명서: 인터넷이 없어도, 모든 장, 폭마다
+    for w, h in ((360, 640), (390, 844), (430, 932), (933, 616), (1280, 800)):
+        p = page(w, h, net=False); p.click('nav [data-tab=me]'); p.click('[data-m=guide]'); N = p.locator('#over [data-gi]').count(); shot(p, f'설명서-{w}'); p.click('#over [data-gi="0"]'); bad0 = []
+        for i in range(N):
+            p.evaluate("document.querySelectorAll('#over img').forEach(i=>i.loading='eager')"); p.wait_for_timeout(120); broken = p.evaluate("[...document.querySelectorAll('#over img')].filter(i=>!i.complete||!i.naturalWidth).map(i=>i.src)"); wide = p.wide(); txt = p.inner_text('#over')
+            if broken or wide or 'undefined' in txt or 'NaN' in txt or p.evaluate("document.querySelector('#over').scrollTop") > 0: bad0.append((i, broken, wide))
+            if w in (390, 933) and i in (0, 2, 6, 7): p.screenshot(path=str(OUT / f'설명서-{w}-{i}.png'))
+            p.click('#over [data-gn]')
+        ok(f'설명서 {w} {N}장 모두 그림·폭 정상', N == 10 and not bad0, bad0); ok('끝나면 목차로', p.locator('#over [data-gi]').count() == N); p.click('#over [data-ask]'); ok('설명서에서 문의', p.locator('#a1').count() == 1); p.evaluate('WL.back()'); p.evaluate('WL.back()'); ok('뒤로 나가면 내 정보', p.locator('#over').is_hidden() and '내 정보' in p.inner_text('#view')); ok('설명서 오류 0', not [e for e in p.errs if 'fetch' not in e.lower()], p.errs); p.context.close()
+    p = page(asked=False, n=0, recs=[]); p.click('[data-guide]'); ok('기록이 없으면 첫 화면에서도 설명서', p.locator('#over [data-gi]').count() == 10); p.context.close()
     p = page(asked=False, n=0, recs=[]); shot(p, '빈-기록'); p.click('[data-start]'); p.click('[data-go]'); p.wait_for_selector('#sheet [data-y]'); shot(p, '첫물음'); ok('묻기 전에는 시작 안 함', 'start' not in p.evaluate('CALLS')); p.click('#sheet [data-n]'); p.wait_for_timeout(400); ok('나만 보기로 시작', 'start' in p.evaluate('CALLS')); p.click('[data-min]')
     for t in ('live', 'rank', 'me'): p.click(f'nav [data-tab={t}]'); p.wait_for_timeout(300); shot(p, '빈-' + t)
     ok('빈 상태 오류 0', not p.errs, p.errs); p.context.close()

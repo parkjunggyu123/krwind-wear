@@ -130,6 +130,23 @@ function report(la, lo, keep = {}) {
     shut(); toast(v.edit ? '보냈어요! 확인하고 고칠게요' : '보냈어요! 확인하면 지도에 나와요');
   };
 }
+/* 사용설명서 (guide.js). 인터넷이 없어도 보인다 */
+function gBlock([k, a, b]) {
+  const img = (x, c, w) => `<figure><div class="${w ? 'gw' : 'gp1'}"><img src="g_${x}.webp" alt="${c || ''}"></div>${c ? `<figcaption>${c}</figcaption>` : ''}</figure>`;
+  if (k === 'h') return `<h2>${a}</h2>`; if (k === 'note' || k === 'warn') return `<div class="gn ${k}">${a}</div>`;
+  if (k === 'steps') return `<ol>${a.map((x, i) => `<li><i>${i + 1}</i><div>${x}</div></li>`).join('')}</ol>`; if (k === 'dots') return `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  if (k === 'table') return a.map(x => `<div class="gt"><b>${x[0]}</b><div>${x[1]}</div></div>`).join('');
+  if (k === 'imgs') return `<div class="gr">${a.map(x => img(x[0], x[1])).join('')}</div>`; if (k === 'watch') return `<div class="gws">${a.map((x, i) => img(x[0], `${i + 1} ${x[1]}`, 1)).join('')}</div>`;
+  return `<div class="gs">${img(a)}<div>${gBlock(b)}</div></div>`;
+}
+function guide() {
+  const d = push(`<div class="top" style="justify-content:flex-start"><button class="round" data-back aria-label="뒤로">${ic('back')}</button><h1 class="f">사용설명서</h1></div><div style="padding:4px 14px 30px"><div class="card">${GUIDE.map((g, i) => `<button class="li" data-gi="${i}"><b style="width:26px;color:var(--teal2);font-size:18px;font-weight:900">${i + 1}</b><span class="f"><b>${g.t}</b><br><span class="g">${g.l}</span></span><span class="val">›</span></button>`).join('')}</div><button class="btn" data-ask style="margin-top:12px">찾는 내용이 없으면 · 문의하기</button><p class="g" style="text-align:center;padding:14px 0 0">화면 속 기록과 이름은 모두 예시예요</p></div>`);
+  $$('[data-gi]', d).forEach(b => b.onclick = () => chapter(+b.dataset.gi)); $('[data-ask]', d).onclick = askUs;
+}
+function chapter(i) {
+  const g = GUIDE[i], n = GUIDE[i + 1], d = push(`<div class="top" style="justify-content:flex-start"><button class="round" data-back aria-label="목차로">${ic('back')}</button><div class="f"><h1 style="font-size:21px">${i + 1}. ${g.t}</h1><span class="g" style="font-size:14px">${g.l}</span></div></div><div class="gd">${g.b.map(gBlock).join('')}<button class="btn main" data-gn>${n ? `다음 · ${n.t} ›` : '목차로'}</button></div>`);
+  $('[data-gn]', d).onclick = () => { pop(); if (n) chapter(i + 1); };
+}
 /* 건의 · 문의: 운영자 메일로 간다. 답장 받을 곳은 적은 사람 것만 보낸다 */
 const ASK = { 건의: '이런 기능이 있으면 좋겠어요', 고장: '어느 화면에서 무엇을 눌렀을 때 그랬나요?', 문의: '궁금한 것을 적어 주세요' };
 function askUs() {
@@ -173,7 +190,7 @@ P.home = () => {
 <button class="card p row" data-tab="live" style="background:#04242b;color:#fff;width:100%"><span class="pulse off" id="lp"></span><span class="f"><b style="font-size:17px;font-weight:900" id="lt">입수 중 확인하는 중</b><br><span id="ls" class="ell" style="display:block;font-size:13px;color:#b9d6da">&nbsp;</span></span><span style="font-size:14px;font-weight:700;color:#7ff3df">보기</span></button>
 <section class="card p"><div class="sb"><h2 style="font-size:16px;font-weight:800">${now.getMonth() + 1}월에 탄 거리</h2><span class="g">${mon.length}번 탔어요</span></div><div class="row" style="align-items:flex-end;justify-content:space-between;margin-top:4px"><div style="font-size:44px;line-height:1.1;font-weight:900;color:var(--navy)">${km(mon.reduce((a, r) => a + r.m, 0))}<span style="font-size:18px"> km</span></div><div class="g" style="text-align:right">최고 <b style="color:var(--org);font-size:16px">${spd(Math.max(0, ...mon.filter(r => r.trim || !r.trimSuggested).map(r => r.max)))} ${U()}</b><br><span id="rk"></span></div></div></section>
 <div class="sb" style="padding:2px 4px 0"><h2 style="font-size:16px;font-weight:800">내 기록</h2>${R.length > 3 ? '<button class="link" data-all>전체 보기</button>' : ''}</div>
-${R.length ? R.slice(0, 3).map(recCard).join('') : '<div class="card empty"><b>아직 기록이 없어요</b>기록 시작을 누르고 바다로 나가 보세요!</div>'}</div>`;
+${R.length ? R.slice(0, 3).map(recCard).join('') : '<div class="card empty"><b>아직 기록이 없어요</b>기록 시작을 누르고 바다로 나가 보세요!</div><button class="btn" data-guide style="color:var(--teal2)">처음이세요? 사용설명서 보기</button>'}</div>`;
   open_('live_now').then(L => { if (tab !== 'home' || !$('#lt')) return; if (!L) { $('#lt').textContent = '입수 중을 볼 수 없어요'; $('#ls').textContent = '인터넷 연결을 확인해 주세요'; return; } const by = count(L); $('#lt').textContent = L.length ? `지금 ${L.length}명 입수 중` : '지금은 아무도 안 타요'; $('#ls').textContent = L.length ? by.slice(0, 3).map(x => x[0] + ' ' + x[1].length).join(' · ') : '첫 번째로 들어가 볼까요?'; $('#lp').classList.toggle('off', !L.length); });
   if (C.me.rank && C.me.nick) open_('ranking', { p_period: 'month', p_by: 'distance' }).then(L => { const m = L && L.find(x => x.nickname === C.me.nick); if (m && $('#rk')) $('#rk').innerHTML = `랭킹 <b style="color:var(--teal2);font-size:16px">${m.rank}위</b>`; });
 };
@@ -563,9 +580,9 @@ P.me = () => {
   $('#view').innerHTML = `<div class="top"><h1>내 정보</h1></div><div class="pad"><section class="card p row"><div style="width:62px;height:62px;border-radius:31px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;flex:none">${esc([...(m.nick || '나')][0])}</div><div class="f"><div class="ell" style="font-size:21px;font-weight:900">${esc(n)}</div><div class="g" style="font-size:14px">${esc([m.sail, m.club].filter(Boolean).join(' · ')) || '세일넘버와 클럽을 넣어 보세요'}</div></div><button class="mini" data-m="edit">고치기</button></section>
 <section class="card">${li('pair', '갤럭시 워치', ls.get('wl_watch', 0) ? '연결됨' : '연결하기', '랭킹에서 워치와 폰을 한 사람으로')}${li('pull', '워치 기록 가져오기', '지금 가져오기', '기록을 끝내면 저절로 넘어와요')}<div class="li"><span class="f"><b>입수 중에 보여 주기</b><br><span class="g">별명·종목·스팟 이름</span></span>${sw(m.live, 'live', '입수 중에 보여 주기')}</div><div class="li"><span class="f"><b>랭킹에 올리기</b><br><span class="g">거리·시간·속도</span></span>${sw(m.rank, 'rank', '랭킹에 올리기')}</div></section>
 <section class="card">${li('base', '지금 타는 곳', esc(short(base().name)))}${li('report', '클럽·스팟 등록', '요청하기')}${li('sports', '내 종목', mine().length + '개')}${li('gear', '내 장비', '등록 · 고치기')}${li('unit', '속도 단위', U())}${li('buzz', '새 최고 속도 진동', C.buzz === false ? '끔' : '켬', '기록 중에 최고 속도를 넘으면 떨려요')}${li('backup', '기록 백업', '파일로 저장', '기록 전부를 압축 파일 하나로')}${li('restore', '백업 불러오기', '파일 고르기', '있던 기록은 그대로 두고 없는 것만 더해요')}</section>
-<section class="card">${li('ask', '건의 · 문의하기', '보내기', '있으면 좋을 기능, 고장, 궁금한 점')}</section>
+<section class="card">${li('guide', '사용설명서', '보기', '처음이면 여기부터 · 인터넷 없이도 보여요')}${li('ask', '건의 · 문의하기', '보내기', '있으면 좋을 기능, 고장, 궁금한 점')}</section>
 ${m.login ? `<button class="btn red" data-m="wipe">서버의 내 정보 지우기</button>` : ''}<div class="g" style="text-align:center">내 위치와 이동 경로는 서버로 보내지 않아요<br><a href="https://github.com/parkjunggyu123/krwind-wear/blob/main/docs/privacy.html" style="color:var(--teal2);display:inline-block;padding:8px">개인정보 안내</a> 버전 ${esc(C.version)}</div></div>`;
-  const F = { edit: profile, pair, pull: async () => { toast('워치를 찾는 중'); const x = await call('watchPull'); if (!x || x.error) return toast('잠시 뒤 다시 해 주세요'); if (x.n) return; toast(x.nodes ? '새 기록이 있으면 곧 넘어와요' : '워치가 안 보여요. 블루투스와 워치 앱을 확인해 주세요'); }, report: () => report(null, null), ask: askUs, sports: () => mySports(), base: () => pickBase(), restore: () => call('restore'), gear: gearSports, buzz: async () => { C.buzz = C.buzz === false; await call('buzz', { on: C.buzz }); P.me(); }, unit: async () => { C.unit = C.unit === 'kmh' ? 'kts' : 'kmh'; await call('unit', { v: C.unit }); P.me(); }, backup: () => R.length ? call('backup') : toast('아직 저장할 기록이 없어요'), wipe: async () => { if (await ask('서버의 내 정보를 지울까요?', '별명과 랭킹에 올린 기록이 모두 지워져요. 연결한 워치에서 올린 것도 지워져요. 폰 안의 기록은 그대로예요.', '모두 지우기', 'red')) { const r = await call('wipe'); if (r.error) toast(r.error); else { C.me = r; ls.set('wl_watch', 0); toast('지웠어요'); } P.me(); } } };
+  const F = { edit: profile, pair, pull: async () => { toast('워치를 찾는 중'); const x = await call('watchPull'); if (!x || x.error) return toast('잠시 뒤 다시 해 주세요'); if (x.n) return; toast(x.nodes ? '새 기록이 있으면 곧 넘어와요' : '워치가 안 보여요. 블루투스와 워치 앱을 확인해 주세요'); }, report: () => report(null, null), ask: askUs, guide, sports: () => mySports(), base: () => pickBase(), restore: () => call('restore'), gear: gearSports, buzz: async () => { C.buzz = C.buzz === false; await call('buzz', { on: C.buzz }); P.me(); }, unit: async () => { C.unit = C.unit === 'kmh' ? 'kts' : 'kmh'; await call('unit', { v: C.unit }); P.me(); }, backup: () => R.length ? call('backup') : toast('아직 저장할 기록이 없어요'), wipe: async () => { if (await ask('서버의 내 정보를 지울까요?', '별명과 랭킹에 올린 기록이 모두 지워져요. 연결한 워치에서 올린 것도 지워져요. 폰 안의 기록은 그대로예요.', '모두 지우기', 'red')) { const r = await call('wipe'); if (r.error) toast(r.error); else { C.me = r; ls.set('wl_watch', 0); toast('지웠어요'); } P.me(); } } };
   $$('[data-m]').forEach(b => b.onclick = F[b.dataset.m]); if (m.login) refresh();
 };
 async function refresh() { const r = await call('refresh'); if (!r || !r.ok) return; const w = r.devices > 1 ? 1 : 0, ch = w !== ls.get('wl_watch', 0) || r.nick !== C.me.nick; C.me = r; ls.set('wl_watch', w); if (ch && !stack.length && $('#sheet').hidden && (tab === 'me' || tab === 'home')) go(tab); }
@@ -620,9 +637,9 @@ window.WL = {
 };
 document.addEventListener('click', e => {
   if (e.target.id === 'sheet') return shut(); const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tab) go(D.tab); else if ('back' in D) pop(); else if (D.rec) detail(D.rec); else if ('start' in D) startFlow(); else if ('all' in D) allRecords(); else if ('pair' in D) pair(); else if (D.sw) flip(D.sw); else if (D.sp) { setSport(D.sp); go(tab); } else if ('mysp' in D) mySports(); else if ('base' in D) pickBase();
+  if (D.tab) go(D.tab); else if ('back' in D) pop(); else if (D.rec) detail(D.rec); else if ('start' in D) startFlow(); else if ('all' in D) allRecords(); else if ('guide' in D) guide(); else if ('pair' in D) pair(); else if (D.sw) flip(D.sw); else if (D.sp) { setSport(D.sp); go(tab); } else if ('mysp' in D) mySports(); else if ('base' in D) pickBase();
 });
 /* 자판이 올라와 화면이 줄면 쓰던 칸을 가운데로 */
-addEventListener('resize', () => { const a = document.activeElement; if (a && a.matches('#sheet input')) setTimeout(() => a.scrollIntoView({ block: 'center' }), 60); });
+addEventListener('resize', () => { const a = document.activeElement; if (a && a.matches('#sheet input,#sheet textarea')) setTimeout(() => a.scrollIntoView({ block: 'center' }), 60); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && C && !stack.length && (tab === 'live' || tab === 'wind')) go(tab); });
 (async () => { C = await call('init'); C.builtin = C.places; merge(); open_('sub_clubs').then(L => { if (Array.isArray(L)) ls.set('wl_subs', L); }); open_('places_extra').then(L => { if (Array.isArray(L)) { ls.set('wl_extra', L); call('extra', { list: L }); const pin = C.places.find(p => p.pin); merge(L); if (pin) C.places.push(pin); if (L.length && !stack.length && $('#sheet').hidden && tab !== 'me') go(tab); } }); const k = ls.get('wl_sport'); if (k && C.sports.some(s => s.key === k)) C.lastSport = k; mdTell(); await reload(); go('home'); if (C.live.on) recScreen(); else if (C.live.savedId) WL.live(C.live); if (C.me.login) refresh(); if (!ls.get('wl_sports') && !C.live.on) mySports(true); })();
