@@ -43,7 +43,7 @@ class CloudTest {
 
     @Test
     fun 메일은_가려서_보여_준다() {
-        assertEquals("pa•••@gmail.com", Cloud.maskEmail("parkjg@example.com".replace("example", "gmail")))
+        assertEquals("ho•••@example.com", Cloud.maskEmail("hong@example.com"))
         assertEquals("a•••@x.kr", Cloud.maskEmail("a@x.kr"))
         assertEquals("", Cloud.maskEmail(""))
     }

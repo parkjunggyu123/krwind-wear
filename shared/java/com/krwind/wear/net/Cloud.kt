@@ -356,7 +356,7 @@ object Cloud {
         }
     }
 
-    /** 어깨너머로 보이지 않게: parkjg@gmail.com → pa•••@gmail.com */
+    /** 어깨너머로 보이지 않게: hong@example.com → ho•••@example.com */
     fun maskEmail(e: String): String = if ('@' !in e) "" else e.substringBefore('@').take(2) + "•••@" + e.substringAfter('@')
 
     private suspend fun online(context: Context, f: (CloudPrefs) -> String?): String? = withContext(Dispatchers.IO) {
