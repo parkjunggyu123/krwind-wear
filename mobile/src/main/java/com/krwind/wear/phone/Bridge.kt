@@ -185,8 +185,22 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "watchPull" -> JSONObject().put("n", WatchInbox.collect(a)).put("nodes", WatchInbox.ask(a))
         // 가상 폰 시험용: 워치가 보낸 것처럼 넣어 본다
         "watchTest" -> BuildConfig.DEBUG && WatchInbox.save(a, o.getString("id"), o.getString("summary"), o.getString("gpx").toByteArray(), o.optString("cid"))
+        "watchTell" -> if (BuildConfig.DEBUG) { MainActivity.front = false; Alerts.watchSaved(a, SessionStorage.loadIndex(a).filter { WatchInbox.isWatch(it.id) }.take(1)) } else false
         // 가상 폰 시험용: 앱 폴더에 넣어 둔 사진을 고른 것처럼 줄여 본다
         "photoTest" -> if (BuildConfig.DEBUG) a.readPhoto(android.net.Uri.fromFile(java.io.File(a.filesDir, "t.jpg"))) else null
+        // 알림 (Alerts 참고)
+        "alerts" -> Alerts.state(a)
+        "alertsSave" -> {
+            Alerts.save(a, o)
+            Alerts.state(a)
+        }
+        "alertsAsk" -> JSONObject().put("allowed", a.allowAlerts())
+        "alertsPhone" -> a.alertSettings()
+        "alertsTry" -> Alerts.wind(a, now = true)
+        "alertsBadge" -> Alerts.badge(a, o.getBoolean("need"))
+        "alertsSoon" -> if (BuildConfig.DEBUG) { Alerts.soon(a); true } else false
+        "alertsClear" -> if (BuildConfig.DEBUG) { Alerts.clear(a); true } else false
+        "alertsStill" -> if (BuildConfig.DEBUG) Alerts.setStill(a, o.getLong("ms")) else false
         "unit" -> prefs.unit = o.getString("v")
         "buzz" -> prefs.buzzOn = o.getBoolean("on")
         "gpx" -> a.shareGpx(o.getString("id"))
@@ -232,7 +246,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             JSONObject().put("name", p.name).put("club", p.isClub).put("lat", p.seaLat).put("lon", p.seaLon).put("mlat", p.lat).put("mlon", p.lon).put("sports", p.sports).put("country", p.country).put("region", p.region)
         )
         return JSONObject().put("version", BuildConfig.VERSION_NAME).put("sports", sports).put("places", places).put("clubs", JSONArray(Places.clubs))
-            .put("unit", prefs.unit).put("buzz", prefs.buzzOn).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value)
+            .put("unit", prefs.unit).put("buzz", prefs.buzzOn).put("lastSport", prefs.lastSport).put("me", me()).put("live", PhoneRecordingService.live.value).put("open", a.takeOpen())
     }
 
     private fun gearOf(sport: String): JSONObject {

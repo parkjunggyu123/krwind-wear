@@ -66,13 +66,17 @@ object WatchInbox {
     fun take(context: Context, items: List<DataItem>): Int = synchronized(LOCK) {
         val client = Wearable.getDataClient(context)
         val got = ArrayList<String>()
+        val added = ArrayList<String>()
         var n = 0
         for (item in items) {
             val id = WatchLink.idOf(item.uri.path) ?: continue
             try {
                 val map = DataMapItem.fromDataItem(item).dataMap
                 fun read(k: String): ByteArray = Tasks.await(client.getFdForAsset(map.getAsset(k)!!), 60L, TimeUnit.SECONDS).inputStream.use { it.readBytes() }
-                if (id !in gone(context) && save(context, id, String(read(WatchLink.KEY_SUMMARY)), WatchLink.unzip(read(WatchLink.KEY_GPX)), map.getString(WatchLink.KEY_CLOUD))) n++
+                if (id !in gone(context) && save(context, id, String(read(WatchLink.KEY_SUMMARY)), WatchLink.unzip(read(WatchLink.KEY_GPX)), map.getString(WatchLink.KEY_CLOUD))) {
+                    n++
+                    added.add(PRE + id)
+                }
                 got.add(id)
                 // 저장한 뒤에만 지운다. 중간에 꺼지면 다음에 다시 받는다
                 Tasks.await(client.deleteDataItems(item.uri), WatchLink.WAIT_SEC, TimeUnit.SECONDS)
@@ -81,7 +85,10 @@ object WatchInbox {
             }
         }
         if (got.isNotEmpty()) WatchLink.tell(context, WatchLink.GOT, got.joinToString("\n"))
-        if (n > 0) count.value += n
+        if (n > 0) {
+            count.value += n
+            Alerts.watchSaved(context, SessionStorage.loadIndex(context).filter { it.id in added })
+        }
         n
     }
 

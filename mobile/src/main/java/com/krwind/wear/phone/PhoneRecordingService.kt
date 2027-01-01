@@ -67,6 +67,12 @@ class PhoneRecordingService : Service() {
     @Volatile private var buzz: BuzzEvent? = null
     @Volatile private var buzzSeq = 0L
 
+    // 끝내기를 잊었는지: 마지막으로 자리를 옮긴 때와 그 자리
+    @Volatile private var stillAt: Location? = null
+    @Volatile private var stillSince = 0L
+    /** 이번에 멈춘 뒤로 알렸거나 「계속 탈래요」를 눌렀다. 다시 움직이면 풀린다 */
+    @Volatile private var told = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -84,6 +90,7 @@ class PhoneRecordingService : Service() {
             PAUSE -> tracker?.let { if (!it.paused) it.pause(); push() }
             RESUME -> tracker?.let { if (it.paused) it.resume(); push() }
             STOP -> finish()
+            KEEP -> { told = true; Alerts.cancel(this, "forgot", Alerts.FORGOT_ID); if (tracker == null) stopSelf() }
             GEAR -> changeGear(intent.getStringExtra("gear"))
             else -> if (tracker == null) stopSelf()
         }
@@ -107,6 +114,9 @@ class PhoneRecordingService : Service() {
         spot = null
         first = null
         saved = 0
+        stillAt = null
+        stillSince = SystemClock.elapsedRealtime()
+        told = false
         prefs.lastSport = sp.key
         batteryLog.clear()
         batteryStartMs = SystemClock.elapsedRealtime()
@@ -132,6 +142,7 @@ class PhoneRecordingService : Service() {
                 if (tracker !== tr) break
                 push()
                 if (++n % 5 == 0) getSystemService(NotificationManager::class.java)?.notify(NOTIF, notification(sp.koreanName, line(tr)))
+                if (n % 10 == 0) checkStill(tr)
                 if (n % 30 == 0) {
                     sampleBattery()
                     checkpoint(tr)
@@ -158,7 +169,27 @@ class PhoneRecordingService : Service() {
             spot = Places.nearest(l.latitude, l.longitude, tr.sportKey)
             first = l
         }
+        // GPS 가 제자리에서 흔들리는 것은 움직인 것으로 보지 않는다
+        val at = stillAt
+        if (at == null || at.distanceTo(l) > maxOf(60f, l.accuracy * 2)) {
+            stillAt = l
+            stillSince = SystemClock.elapsedRealtime()
+            if (told) {
+                told = false
+                Alerts.cancel(this, "forgot", Alerts.FORGOT_ID)
+            }
+        }
         if (!tr.paused) tr.onLocation(l).forEach(::onBuzz)
+    }
+
+    private fun checkStill(tr: LiveSessionTracker) {
+        if (told || SystemClock.elapsedRealtime() - stillSince < Alerts.stillMs(this) || !Alerts.on(this, "stop")) return
+        told = true
+        fun act(a: String) = PendingIntent.getService(this, a.hashCode(), Intent(this, PhoneRecordingService::class.java).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        Alerts.post(
+            this, Alerts.FORGOT, "forgot", Alerts.FORGOT_ID, "⏱️ 아직 기록 중이에요", if (tr.paused) "잠깐 멈춘 지 오래됐어요. 기록을 끝낼까요?" else "30분 동안 안 움직였어요. 기록을 끝낼까요?",
+            Alerts.open(this, "home"), listOf("끝내기" to act(STOP), "계속 탈래요" to act(KEEP))
+        )
     }
 
     /** 워치처럼 새 최고 속도를 진동과 글자로 알린다 */
@@ -217,6 +248,7 @@ class PhoneRecordingService : Service() {
         }
         tracker = null
         feed.stop()
+        Alerts.cancel(this, "forgot", Alerts.FORGOT_ID)
         live.value = JSONObject().put("saving", true)
         scope.launch {
             try {
@@ -319,6 +351,7 @@ class PhoneRecordingService : Service() {
         const val PAUSE = "com.krwind.wear.phone.PAUSE"
         const val RESUME = "com.krwind.wear.phone.RESUME"
         const val STOP = "com.krwind.wear.phone.STOP"
+        const val KEEP = "com.krwind.wear.phone.KEEP"
         const val GEAR = "com.krwind.wear.phone.GEAR"
         private const val CHANNEL = "windlog_recording"
         private const val NOTIF = 4301
