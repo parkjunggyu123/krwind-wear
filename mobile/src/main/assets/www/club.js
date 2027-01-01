@@ -48,7 +48,7 @@ async function loadClub() { if (!C.me.login) { C.club = null; return; } if (!C.c
 const setClub = c => { C.club = c; ls.set('wl_club', c); };
 /* 내 정보에 넣는 줄 */
 function clubRows(li) {
-  const c = C.club && C.me.login ? C.club : null, my = C.me.club; if (!my) return '';
+  const c = C.club && C.me.login ? C.club : null, my = C.me.club; if (!my) return ls.get('wl_noclub') ? '' : `<button class="card p row hlc" data-m="myclub">${HFLAG}<span class="f"><b style="font-size:17px">소속 클럽을 골라 주세요</b><br><span class="g">클럽 소개와 클럽장 신청이 여기에 나와요</span></span><span class="val">고르기 ›</span></button>`;
   const same = c && c.club === my, s = !same ? '' : c.chief ? '소개와 원정 문의 받을 곳 고치기' : c.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : c.ask === 'no' && !c.taken ? '클럽장 신청이 반려됐어요' : c.taken ? '' : '아직 클럽장이 없어요 · 신청할 수 있어요';
   return `<section class="card">${li('club', same && c.chief ? '내 클럽 관리' : '내 클럽', esc(clubBits(my)[0]), s)}</section>`;
 }
@@ -84,8 +84,8 @@ function reportClub(name) {
 /* ───────── 클럽장 신청 ───────── */
 async function askChief() {
   if (!C.me.asked) { await askPublic(); if (!C.me.asked) return; }
-  const g = C.me.google && !C.me.lost, d = push(`${pageTop('클럽장 신청')}<div class="pad"><section class="card p row">${FLAGE(48)}<div class="f"><b style="font-size:17px">${esc(clubBits(C.me.club)[0])}</b><div class="g">내 소속 클럽 · 아직 클럽장이 없어요</div></div></section><section class="card p"><b>클럽장이 하는 일</b><ul class="ul"><li>클럽 소개와 체크 항목 채우기</li><li>원정 문의 받을 곳 열어 두기</li></ul></section>${g ? '<label class="g">운영자에게 한마디 (안 써도 돼요)<textarea class="t" id="c1" rows="3" maxlength="200" placeholder="예: 클럽 총무를 맡고 있어요"></textarea></label><section class="card p g" style="line-height:1.6;font-size:14px">별명과 클럽 이름이 운영자에게 가요. 소속 클럽을 바꾸면 클럽장도 내려놓게 돼요.</section><button class="btn main" data-y>신청하기</button>' : `<section class="card p" style="line-height:1.6"><b>구글을 먼저 연결해 주세요</b><p class="g" style="font-size:14px">폰을 바꿔도 클럽장이 이어지고, 다른 사람이 클럽장인 척하는 것을 막을 수 있어요</p></section>${C.me.canGoogle ? '<button class="btn main" data-y2>내 정보에서 연결하기</button>' : ''}`}</div>`);
-  if ($('[data-y2]', d)) $('[data-y2]', d).onclick = () => { while (stack.length) pop(); go('me'); };
+  const g = C.me.google && !C.me.lost, d = push(`${pageTop('클럽장 신청')}<div class="pad"><section class="card p row">${FLAGE(48)}<div class="f"><b style="font-size:17px">${esc(clubBits(C.me.club)[0])}</b><div class="g">내 소속 클럽 · 아직 클럽장이 없어요</div></div></section><section class="card p"><b>클럽장이 하는 일</b><ul class="ul"><li>클럽 소개와 체크 항목 채우기</li><li>원정 문의 받을 곳 열어 두기</li></ul></section>${g ? '<label class="g">운영자에게 한마디 (안 써도 돼요)<textarea class="t" id="c1" rows="3" maxlength="200" placeholder="예: 클럽 총무를 맡고 있어요"></textarea></label><section class="card p g" style="line-height:1.6;font-size:14px">별명과 클럽 이름이 운영자에게 가요. 소속 클럽을 바꾸면 클럽장도 내려놓게 돼요.</section><button class="btn main" data-y>신청하기</button>' : `<section class="card p" style="line-height:1.6"><b>구글을 먼저 연결해 주세요</b><p class="g" style="font-size:14px">폰을 바꿔도 클럽장이 이어지고, 다른 사람이 클럽장인 척하는 것을 막을 수 있어요</p></section>${C.me.canGoogle ? '<button class="btn main" data-y2>Google로 계속하기</button>' : ''}`}</div>`);
+  if ($('[data-y2]', d)) $('[data-y2]', d).onclick = () => { wish = 1; while (stack.length) pop(); go('me'); google(); };
   if ($('[data-y]', d)) $('[data-y]', d).onclick = async e => { const r = await srv('ask_chief', { p_note: $('#c1', d).value.trim() }, e.currentTarget); if (!r) return; setClub(r); while (stack.length) pop(); go('me'); toast('신청했어요! 확인하면 여기에 나와요'); };
 }
 
@@ -149,3 +149,34 @@ async function adminNews() {
     if (n.id) $('[data-del1]', e).onclick = async () => { if (!await ask('이 글을 지울까요?', '지우면 되돌릴 수 없어요.', '지우기', 'red')) return; const r = await srv('admin_notice_delete', { p_id: n.id }); if (r) done(r, '지웠어요'); };
   }; draw();
 }
+
+/* ───────── 처음 켰을 때: 별명과 클럽 ───────── */
+let wish = 0;   // 클럽장을 신청하려고 구글을 연결하는 중
+const HFLAG = '<svg viewBox="0 0 24 24" width="26" height="26" style="flex:none" aria-hidden="true"><path d="M7 3v18" stroke="#0b777a" stroke-width="2.400" stroke-linecap="round"/><path d="M8 4l10 3.500L8 11z" fill="#ffcf33" stroke="#0b777a" stroke-width="1.400"/></svg>';
+const autoNick = n => !n || /^라이더[0-9A-F]{7}$/.test(n), dots3 = n => `<div class="d3" aria-hidden="true">${[0, 1, 2].map(k => `<i class="${k === n ? 'on' : ''}"></i>`).join('')}</div>`;
+/* 클럽도 없고 혼자 탄다고도 안 했으면 한 번 묻는다. 나중에를 눌렀으면 내 정보의 노란 줄로만 알린다 */
+const needHello = () => !C.me.club && !C.me.lost && !ls.get('wl_noclub') && !ls.get('wl_hello');
+const noChief = () => { const c = C.club; return !!(c && C.me.club && c.club === C.me.club && !c.chief && !c.taken && c.ask !== 'wait'); };
+function hello(v, first) {
+  v = v || { nick: autoNick(C.me.nick) ? '' : C.me.nick, sail: C.me.sail || '', club: C.me.club || '', solo: false, first }; v.back = hello;
+  const [cn, cs] = clubBits(v.club || ''), d = sheet(`${dots3(1)}<div class="h2" style="font-size:23px">어떻게 불러 드릴까요?</div><p class="g" style="font-size:15px;margin-top:-6px">별명과 클럽만 넣으면 끝이에요</p><label class="g">별명 (12글자까지)<input class="t" id="h1" maxlength="12" value="${esc(v.nick)}" placeholder="예: 바람이좋아" autocomplete="off"></label><div class="g" style="margin-bottom:-6px">내 클럽</div><button class="card li" data-club style="min-height:64px;gap:10px">${HFLAG}<span class="f"><b>${v.club ? esc(cn) : v.solo ? '클럽 없이 혼자 타요' : '눌러서 골라 주세요'}</b>${cs ? `<br><span class="g">${esc(cs)}</span>` : ''}</span><span class="val">${v.club || v.solo ? '바꾸기' : '고르기'} ›</span></button>${v.club || v.solo ? '' : '<button class="btn" data-solo style="min-height:46px;font-size:15px;color:var(--teal2)">클럽이 없어요 · 혼자 타요</button>'}<button class="btn main" data-ok>다음</button><div class="hlk"><button class="link" data-n>나중에 할게요</button>${C.me.canGoogle && !C.me.google ? '<button class="link" data-old>전에 쓰던 별명 불러오기</button>' : ''}</div>`, () => ls.set('wl_hello', 1));
+  const t = $('#h1', d), ok = $('[data-ok]', d), f = () => { v.nick = t.value.trim(); ok.disabled = !v.nick || !(v.club || v.solo); }, go1 = fn => { sheetClose = null; fn(); }; f(); t.oninput = f;
+  $('[data-club]', d).onclick = () => { f(); go1(() => pickClub(v)); }; if ($('[data-solo]', d)) $('[data-solo]', d).onclick = () => { f(); v.solo = true; go1(() => hello(v)); };
+  $('[data-n]', d).onclick = () => { shut(); if (v.first && !ls.get('wl_base')) pickBase(true); };
+  if ($('[data-old]', d)) $('[data-old]', d).onclick = async () => { f(); sheetClose = null; shut(); await google(); if (!C.me.google && $('#sheet').hidden && !stack.length) hello(v); };
+  ok.onclick = async () => { f(); if (ok.disabled) return; ok.disabled = true; sheetClose = null; if (!C.me.asked) { shut(); await askPublic(v); if (!C.me.asked) return hello(v); } saveHello(v); };
+}
+/* 별명과 클럽을 한 번에 저장하고, 클럽장이 없는 클럽이면 신청까지 이어 준다 */
+async function saveHello(v) {
+  const r = await call('profile', { nick: v.nick, sail: v.sail, club: v.club }); if (!r || r.error) { toast(r && r.error || '잠시 뒤 다시 해 주세요'); if (v.back === hello) hello(v); return; }
+  C.me = r; lookAt = 0; ls.set('wl_hello', 1); ls.set('wl_noclub', v.club ? null : 1); shut(); go(tab); await loadClub(); if (stack.length || !$('#sheet').hidden) return;
+  if (v.club && noChief()) return chiefHello(); toast('저장했어요! 이제 타러 가 볼까요?'); if (tab === 'me') go('me'); if (v.first && !v.club && !ls.get('wl_base')) pickBase(true);
+}
+function chiefHello() {
+  const d = sheet(`${dots3(2)}<div style="display:grid;place-items:center"><span class="hfl">${HFLAG.replace(/26"/g, '46"')}</span></div><div class="h2" style="font-size:22px;text-align:center;line-height:1.35">${esc(clubBits(C.me.club)[0])}에<br>아직 클럽장이 없어요</div><p class="g" style="font-size:15px;text-align:center">클럽을 소개하고 원정 문의를 받을 수 있어요.<br>클럽을 이끄는 분이면 신청해 주세요!</p><button class="btn main" data-y>클럽장 신청하기</button><button class="btn" data-n>괜찮아요, 그냥 쓸게요</button>`);
+  $('[data-y]', d).onclick = () => { shut(); askChief(); }; $('[data-n]', d).onclick = () => { shut(); go(tab); toast('저장했어요! 이제 타러 가 볼까요?'); };
+}
+/* 내 정보의 「소속 클럽을 골라 주세요」. 별명이 있으면 클럽만 고르고 바로 저장한다 */
+const myclub = () => C.me.asked && !autoNick(C.me.nick) ? pickClub({ nick: C.me.nick, sail: C.me.sail, club: '', back: v => v.club || v.solo ? saveHello(v) : shut() }) : hello();
+/* 클럽장 신청을 누르고 구글을 연결했으면 신청 화면으로 돌아온다 */
+async function wishChief() { if (!wish) return; wish = 0; if (!C.me.google) return; await loadClub(); if (noChief() && !stack.length && $('#sheet').hidden) askChief(); }
