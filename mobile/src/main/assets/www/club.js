@@ -11,16 +11,37 @@ async function srv(fn, body, btn) { if (btn) btn.disabled = true; const r = awai
 
 /* ───────── 공지 · 업데이트 ───────── */
 const kindTag = k => `<span class="kd ${k === '업데이트' ? 'u' : ''}">${esc(k)}</span>`;
-const newsRow = (n, i, x = '') => `<button class="li" data-ni="${i}" style="min-height:76px"><span class="f"><span class="row" style="gap:7px;margin-bottom:2px">${kindTag(n.kind)}<span class="g">${ymd(n.written_on)}${x}</span></span><b>${esc(n.title)}</b></span><span class="val">›</span></button>`;
+const newsRow = (n, i, x = '', solo) => `<button class="li" data-ni="${i}" style="min-height:76px"><span class="f"><span class="row" style="gap:7px;margin-bottom:2px">${solo ? '' : kindTag(n.kind)}<span class="g">${ymd(n.written_on)}${x}</span></span><b>${esc(n.title)}</b></span><span class="val">›</span></button>`;
+const HORN = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#0b7a7e" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h3l8 4.5v-13L7 10z"/><path d="M18.5 9.5a4 4 0 0 1 0 5"/><path d="M8 14.5l1.2 4.5h2.3l-1-3.6"/></svg>';
 let newsAt = 0;
-async function loadNews() { const L = await open_('notices'); if (Array.isArray(L)) { newsAt = Date.now(); ls.set('wl_news', L); return L; } return null; }
-async function news() {
-  const d = push(`${pageTop('공지 · 업데이트')}<div class="pad" id="nw"></div>`), box = $('#nw', d);
-  const draw = (L, off) => { box.innerHTML = L.length ? `<section class="card">${L.map((n, i) => newsRow(n, i)).join('')}</section>${off ? '<div class="g" style="text-align:center">인터넷이 없어 전에 받은 글을 보여 드려요</div>' : ''}` : `<div class="card empty"><b>${off ? '아직 볼 수 없어요' : '아직 소식이 없어요'}</b>${off ? '인터넷 연결을 확인해 주세요' : '새 소식이 생기면 여기에 올려요'}</div>`; $$('[data-ni]', box).forEach(b => b.onclick = () => newsOne(L[b.dataset.ni])); };
-  const old = ls.get('wl_news', []); if (old.length) draw(old); else box.innerHTML = '<div class="card empty">소식을 보는 중</div>';
-  const L = await loadNews(); if (box.isConnected || stack.some(s => s.d === d)) draw(L || old, !L);
+async function loadNews() {
+  const L = await open_('notices'); if (!Array.isArray(L)) return null; newsAt = Date.now(); ls.set('wl_news', L);
+  // 글을 처음 받은 폰은 공지와 업데이트에서 가장 최근 글 하나씩만 새 글로 본다 (옛 글마다 점이 뜨지 않게)
+  if (L.length && !ls.get('wl_read', null)) ls.set('wl_read', L.filter((n, i) => L.findIndex(x => x.kind === n.kind) !== i).map(n => n.id));
+  newsDot(); return L;
 }
-function newsOne(n) { push(`${pageTop(esc(n.kind))}<div class="pad"><section class="card" style="padding:20px 18px 24px"><div class="row" style="gap:7px">${kindTag(n.kind)}<span class="g">${ymd(n.written_on)}${n.version ? ' · 버전 ' + esc(n.version) : ''}</span></div><div class="h2" style="font-size:21px;line-height:1.35;margin:9px 0 14px">${esc(n.title)}</div><p class="nb1">${esc(n.body)}</p></section></div>`); }
+/* 읽은 글 번호(wl_read)는 이 폰에만 남는다. 글을 고쳐도 번호는 그대로라 점이 다시 뜨지 않는다 */
+const isNew = n => { const r = ls.get('wl_read', null); return !!r && !r.includes(n.id); };
+const readNews = n => { if (isNew(n)) ls.set('wl_read', [...ls.get('wl_read', []), n.id].slice(-500)); newsDot(); };
+/* 안 읽은 글이 있으면 공지 버튼과 내 정보 탭에 빨간 점 */
+function newsDot() {
+  const on = ls.get('wl_news', []).some(isNew);
+  for (const b of [$('#nav [data-tab="me"]'), $('.nbtn')]) { if (!b) continue; const e = $('.nd', b); if (on && !e) b.insertAdjacentHTML('beforeend', '<i class="nd" role="img" aria-label="새 글 있음"></i>'); else if (!on && e) e.remove(); }
+}
+async function news() {
+  const d = push(`${pageTop('공지 · 업데이트')}<div class="pad" id="nw"></div>`), box = $('#nw', d), me = stack[stack.length - 1]; let kind = null, all = [], off = false;
+  const draw = () => {
+    // 처음에는 안 읽은 글이 있는 쪽을, 없으면 가장 최근 글이 있는 쪽을 연다
+    const first = all.find(isNew) || all[0]; if (!kind && first) kind = first.kind; const k = kind || '공지', L = all.filter(n => n.kind === k);
+    box.innerHTML = `<div class="seg" role="tablist">${['공지', '업데이트'].map(x => `<button role="tab" aria-selected="${x === k}" class="${x === k ? 'on' : ''}" data-nk="${x}">${x}${all.some(n => n.kind === x && isNew(n)) ? '<i class="nd in" role="img" aria-label="새 글 있음"></i>' : ''}</button>`).join('')}</div>${L.length ? `<section class="card">${L.map((n, i) => newsRow(n, i, isNew(n) ? '</span><span class="nd in" role="img" aria-label="새 글">' : '', true)).join('')}</section>${off ? '<div class="g" style="text-align:center">인터넷이 없어 전에 받은 글을 보여 드려요</div>' : ''}` : `<div class="card empty"><b>${off && !all.length ? '아직 볼 수 없어요' : k === '공지' ? '아직 공지가 없어요' : '아직 업데이트 소식이 없어요'}</b>${off && !all.length ? '인터넷 연결을 확인해 주세요' : '새 글이 생기면 여기에 올려요'}</div>`}`;
+    $$('[data-nk]', box).forEach(b => b.onclick = () => { kind = b.dataset.nk; draw(); }); $$('[data-ni]', box).forEach(b => b.onclick = () => { const n = L[b.dataset.ni]; readNews(n); newsOne(n); });
+  }; me.show = draw;
+  all = ls.get('wl_news', []); if (all.length) draw(); else box.innerHTML = '<div class="card empty">소식을 보는 중</div>';
+  const L = await loadNews(); if (L) all = L; else off = true; if (box.isConnected || stack.some(s => s.d === d)) draw();
+}
+/* 공지 글: https 주소는 누를 수 있게, [테스터 그림] 은 앱에 든 안내 그림으로 바꾼다. 나머지는 모두 글자 그대로 */
+const bodyOf = s => String(s || '').split('[테스터 그림]').map(x => x.trim() && `<p class="nb1">${esc(x.trim()).replace(/https:\/\/[\w.\/?=%~#+:,-]+[\w\/=]/g, u => `<a href="${u}">${u.replace(/^https:\/\/(www\.)?/, '')}</a>`)}</p>`).join('<img class="nbi" src="g_t1.webp" alt="1단계: 신청한 Gmail인지 확인하고 파란 Become a tester 버튼을 누릅니다"><img class="nbi" src="g_t2.webp" alt="2단계: You are a tester 가 보이면 download it on Google Play 를 눌러 설치합니다. Leave the program 은 누르지 않습니다">');
+function newsOne(n) { push(`${pageTop(esc(n.kind))}<div class="pad"><section class="card" style="padding:20px 18px 24px"><div class="row" style="gap:7px">${kindTag(n.kind)}<span class="g">${ymd(n.written_on)}${n.version ? ' · 버전 ' + esc(n.version) : ''}</span></div><div class="h2" style="font-size:21px;line-height:1.35;margin:9px 0 14px">${esc(n.title)}</div>${bodyOf(n.body)}</section></div>`); }
 
 /* ───────── 내 클럽 (서버가 알려 준 것) ───────── */
 async function loadClub() { if (!C.me.login) { C.club = null; return; } if (!C.club) C.club = ls.get('wl_club', null); const r = await call('look', { fn: 'my_club' }); if (r && r.data) { C.club = r.data; ls.set('wl_club', r.data); } }
