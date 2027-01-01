@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.11.0 (versionCode 135)** — **내 캐릭터**: 얼굴·머리·옷·모자·안경을 골라 만들고, 랭킹 시상대와 프로필에 나옴(서버에는 고른 번호 11자리만). 시상대를 대회 시상식 모습으로 바꿈. 저장 칸은 새로 만들지 않고 `wl_look` 안에 `avatar` 만 늘어남. 서버에 `14_avatar.sql` 이 필요함.
+>
 > **폰 v0.10.2 (versionCode 134)** — 「내 정보」 제목 옆에 공지 버튼, 안 읽은 글은 빨간 점(버튼 · 탭 · 목록), 공지와 업데이트를 탭으로 나눔, 공지 글의 주소를 누를 수 있고 테스터 참여 그림을 넣을 수 있음. 앱 안 설명서에 「클럽장·원정 문의」 장. 저장 칸은 `wl_read`(읽은 글 번호)만 새로 더함.
 >
 > **폰 v0.10.1 (versionCode 133) · 워치 v1.16.1 (versionCode 1009)** — 「제주 월령 패들보드」 자리를 숲속에서 월령포구 앞바다로 고침(지도·예보·가까운 스팟). 저장 칸 변화 없음.
@@ -303,7 +305,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1009** · versionName **1.16.1** / 폰 versionCode **134** · versionName **0.10.2** |
+| 앱 버전 | 워치 versionCode **1009** · versionName **1.16.1** / 폰 versionCode **135** · versionName **0.11.0** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---

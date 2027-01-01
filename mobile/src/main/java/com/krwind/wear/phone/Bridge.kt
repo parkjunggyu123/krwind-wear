@@ -239,8 +239,8 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
     }
 
     private companion object {
-        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "photos_get", "rider_profile", "notices", "club_card")
-        val LOOK = setOf("my_look", "save_look", "save_photo", "photos_get", "report_look", "my_club", "ask_chief", "drop_chief", "save_club", "save_emblem", "report_club",
+        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "avatars", "photos_get", "rider_profile", "notices", "club_card")
+        val LOOK = setOf("my_look", "save_look", "save_avatar", "save_photo", "photos_get", "report_look", "my_club", "ask_chief", "drop_chief", "save_club", "save_emblem", "report_club",
             "admin_home", "admin_chief", "admin_club", "admin_notices", "admin_notice_save", "admin_notice_delete")
     }
 }
