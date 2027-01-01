@@ -224,6 +224,18 @@ class MainActivity : ComponentActivity() {
         runOnUiThread { startActivity(Intent.createChooser(i, null)) }
     }
 
+    /** 카카오톡을 바로 연다. 카카오톡이 없으면 보낼 앱을 고르게 한다 */
+    fun shareKakao(text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage("com.kakao.talk")
+        runOnUiThread {
+            try {
+                startActivity(i)
+            } catch (_: Exception) {
+                startActivity(Intent.createChooser(i.setPackage(null), null))
+            }
+        }
+    }
+
     fun saveBackup() {
         val day = java.time.LocalDate.now().toString()
         runOnUiThread { pickBackup.launch("windlog-$day.zip") }

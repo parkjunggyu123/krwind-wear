@@ -113,6 +113,8 @@ if READY:
     AV = js("call('look',{fn:'save_avatar',body:{p_avatar:'11010604222'}}).then(r=>JSON.stringify(r))"); ok('캐릭터 저장', '11010604222' in (AV or ''), AV); ok('이상한 캐릭터는 거절', js("call('look',{fn:'save_avatar',body:{p_avatar:'99999999999'}}).then(r=>!!r.error)")); js("while(stack.length)pop();shut();charPage()"); time.sleep(2); shot('캐릭터'); js("while(stack.length)pop()")
     ok('캐릭터 그림을 사진으로', js("charShot(chRead('11010604222')).then(s=>!!s&&s.startsWith('data:image/jpeg')&&s.length>4000&&s.length<80000)"))
 ok('시상대 캐릭터 읽기', js("open_('avatars',{p_names:['없는사람']}).then(L=>Array.isArray(L))")); js("go('rank')"); time.sleep(4); shot('시상대'); js("go('me')"); time.sleep(1)
+# 클럽장 초대: 카카오톡이 없는 폰에서는 보낼 앱을 고르는 창이 떠야 한다
+js("call('shareKakao',{text:'시험 초대'})"); time.sleep(4); w_ = sh('shell', 'dumpsys', 'activity', 'activities'); ok('카카오톡이 없으면 앱 고르기', 'ChooserActivity' in w_ or 'ResolverActivity' in w_, [l.strip()[:160] for l in w_.splitlines() if 'Resumed' in l][:3]); shot('초대-고르기'); sh('shell', 'input', 'keyevent', '4'); time.sleep(2); ok('돌아오면 앱 그대로', js('!!C.me'))
 # 시상대를 여러 번 여닫아도 앱이 그대로인지 (그림이 무거워 꺼지지 않는지)
 p0 = sh('shell', 'pidof', PKG).strip()
 for _ in range(20): js("go('rank')"); time.sleep(1.2); js("go('me')"); time.sleep(.4)

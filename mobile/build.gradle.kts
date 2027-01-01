@@ -17,8 +17,8 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 36       // Play 2026-08-31 부터 폰 앱은 36 이상 필수 (워치는 35)
-        versionCode = 138    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
-        versionName = "0.13.0"
+        versionCode = 139    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
+        versionName = "0.14.0"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
         // 구글로 계속하기. 비어 있으면 버튼이 나오지 않는다

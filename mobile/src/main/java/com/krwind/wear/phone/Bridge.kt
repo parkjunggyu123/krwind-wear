@@ -176,6 +176,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             result(Cloud.sendReport("[윈드로그 앱] ${o.getString("kind")} · ${note.lineSequence().first().take(40)}", "$note\n\n$device", o.optString("contact")))
         }
         "shareText" -> a.shareText(o.getString("text"))
+        "shareKakao" -> a.shareKakao(o.getString("text").take(2000))
         "fcModels" -> {
             val a1 = o.getJSONArray("ids")
             PhoneStore.setForecastModels(a, List(a1.length()) { a1.getString(it) }, o.getString("name"))

@@ -49,7 +49,7 @@ const setClub = c => { C.club = c; ls.set('wl_club', c); };
 /* 내 정보에 넣는 줄 */
 function clubRows(li) {
   const c = C.club && C.me.login ? C.club : null, my = C.me.club; if (!my) return ls.get('wl_noclub') ? '' : `<button class="card p row hlc" data-m="myclub">${HFLAG}<span class="f"><b style="font-size:17px">소속 클럽을 골라 주세요</b><br><span class="g">클럽 소개와 클럽장 신청이 여기에 나와요</span></span><span class="val">고르기 ›</span></button>`;
-  const same = c && c.club === my, s = !same ? '' : c.chief ? '소개와 원정 문의 받을 곳 고치기' : c.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : c.ask === 'no' && !c.taken ? '클럽장 신청이 반려됐어요' : c.taken ? '' : '아직 클럽장이 없어요 · 신청할 수 있어요';
+  const same = c && c.club === my, s = !same ? '' : c.chief ? '소개와 원정 문의 받을 곳 고치기' : c.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : c.ask === 'no' && !c.taken ? '클럽장 신청이 반려됐어요' : c.taken ? '' : '아직 클럽장이 없어요 · 초대하거나 신청하기';
   return `<section class="card">${li('club', same && c.chief ? '내 클럽 관리' : '내 클럽', esc(clubBits(my)[0]), s)}</section>`;
 }
 const adminRow = li => C.club && C.club.admin && C.me.login ? `<section class="card">${li('admin', '운영자', C.club.todo ? C.club.todo + '건 기다림' : '열기', '이 계정에만 보여요')}</section>` : '';
@@ -63,7 +63,7 @@ const linksOf = c => LINKS.filter(l => l[3].test(c[l[0]] || ''));
 async function clubInto(d, name) {
   const c = await open_('club_card', { p_club: name }), box = $('#cc', d); if (!box) return;
   const mineC = C.me.club === name, st = C.club && C.club.club === name ? C.club : null;
-  if (!c || !c.club) { box.innerHTML = mineC && C.me.login !== false ? `<div class="card p"><b>${st && st.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : '아직 클럽장이 없어요'}</b><p class="g" style="margin:3px 0 ${st && st.ask === 'wait' ? 0 : 11}px">${st && st.ask === 'no' && st.reply ? '지난 신청 답장: ' + esc(st.reply) : '클럽장은 클럽을 소개하고 원정 문의를 받을 곳을 열어 둘 수 있어요'}</p>${st && st.ask === 'wait' ? '' : '<button class="btn main" data-ask1>클럽장 신청하기</button>'}</div>` : ''; if ($('[data-ask1]', box)) $('[data-ask1]', box).onclick = () => { shut(); askChief(); }; return; }
+  if (!c || !c.club) { if (st && st.taken) { box.innerHTML = ''; return; } box.innerHTML = mineC && C.me.login !== false ? `<div class="card p"><b>${st && st.ask === 'wait' ? '클럽장 신청을 확인하는 중이에요' : '아직 클럽장이 없어요'}</b><p class="g" style="margin:3px 0 ${st && st.ask === 'wait' ? 0 : 11}px">${st && st.ask === 'no' && st.reply ? '지난 신청 답장: ' + esc(st.reply) : '클럽장은 클럽을 소개하고 원정 문의를 받을 곳을 열어 둘 수 있어요'}</p>${st && st.ask === 'wait' ? '' : `<div style="display:flex;flex-direction:column;gap:9px">${INV}${INVG}<button class="btn" data-ask1 style="background:var(--bg)">제가 클럽장이에요 · 신청하기</button></div>`}</div>` : ''; if ($('[data-ask1]', box)) $('[data-ask1]', box).onclick = () => { shut(); askChief(); }; if ($('[data-inv]', box)) $('[data-inv]', box).onclick = inviteChief; return; }
   const L = linksOf(c); if (c.emblem && $('#ce', d)) $('#ce', d).innerHTML = emblem(c, 52);
   box.innerHTML = `<div class="card p" style="display:flex;flex-direction:column;gap:11px">${c.hidden ? '<p class="g">신고가 들어와 소개를 잠시 가렸어요</p>' : (c.intro ? `<p style="font-size:16px;line-height:1.55;font-weight:600">${esc(c.intro)}</p>` : '') + tagsOf(c)}<div class="row" style="gap:7px"><b class="ell" style="max-width:60%">${esc(nameOf({ nickname: c.chief }))}</b>${CHIEF}</div></div>${L.length ? '<button class="btn teal" data-go1>원정 문의</button>' : ''}${c.hidden || !c.intro && !c.emblem && !L.length || st && st.chief ? '' : '<button class="link" data-rep1 style="align-self:center;padding:2px 12px">소개글 신고</button>'}`;
   if (L.length) $('[data-go1]', box).onclick = () => askTrip(c, L); if ($('[data-rep1]', box)) $('[data-rep1]', box).onclick = () => reportClub(name);
@@ -80,6 +80,29 @@ function reportClub(name) {
   const d = sheet(`<div class="h2" style="font-size:20px">무엇이 문제인가요?</div><p class="g" style="font-size:15px">${esc(clubBits(name)[0])}의 소개를 운영자에게 알려요. 누가 신고했는지는 알리지 않아요</p>${['광고나 가격 홍보', '다른 클럽을 깎아내려요', '클럽장이 아닌 것 같아요', '불쾌한 글이나 그림'].map(t => `<button class="btn" data-w="${t}">${t}</button>`).join('')}<button class="btn soft" data-n>취소</button>`);
   $('[data-n]', d).onclick = shut; $$('[data-w]', d).forEach(b => b.onclick = async () => { if (await srv('report_club', { p_club: name, p_why: b.dataset.w }, b)) { shut(); toast('신고했어요. 확인하고 조치할게요'); } });
 }
+
+/* ───────── 클럽장 초대 ───────── */
+/* 비공개 테스트 동안 쓰는 길. 정식 출시하면 JOIN 을 비우고 STORE 만 남긴다 */
+const JOIN = 'https://docs.google.com/forms/d/e/1FAIpQLSeMoIwGYqpRItoow5aoQIzqSl8Fmagj9eP_jRnNzWDx4HwcCQ/viewform', TESTER = 'https://play.google.com/apps/testing/com.krwind.wear?hl=ko', STORE = 'https://play.google.com/store/apps/details?id=com.krwind.wear';
+const TALK = '<svg viewBox="0 0 24 24" width="20" height="20" style="margin-right:8px;vertical-align:-4px" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg>';
+const inviteText = club => { const n = clubBits(club)[0]; return `[윈드로그] ${n} 클럽장님을 찾고 있어요 🚩
+
+안녕하세요! 윈드서핑 기록 앱 윈드로그에 「${n}」 클럽장 자리가 아직 비어 있어요.
+클럽장이 되시면 클럽 소개를 올리고, 원정 오는 분들의 문의를 받을 수 있어요. 무료이고 광고도 없어요.
+
+1️⃣ 테스터 신청 (Gmail 주소만 남기면 돼요)
+${JOIN}
+
+2️⃣ 등록됐다는 연락을 받으면 「테스터 되기」 누르기
+${TESTER}
+
+3️⃣ 앱 설치하기 (안드로이드 폰)
+${STORE}
+
+4️⃣ 앱에서 「${n}」${eul(n)} 고르고 「클럽장 신청하기」를 누르면 끝!`; };
+const eul = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 ? (c % 28 ? '을' : '를') : '을(를)'; };
+const inviteChief = () => call('shareKakao', { text: inviteText(C.me.club) });
+const INV = '<button class="btn teal" data-inv>' + TALK + '카카오톡으로 클럽장님 초대하기</button>', INVG = '<p class="g" style="text-align:center;margin-top:-4px">신청 방법과 설치 링크가 적힌 글이 함께 가요</p>';
 
 /* ───────── 클럽장 신청 ───────── */
 async function askChief() {
@@ -173,8 +196,8 @@ async function saveHello(v) {
   if (v.club && noChief()) return chiefHello(); toast('저장했어요! 이제 타러 가 볼까요?'); if (tab === 'me') go('me'); if (v.first && !v.club && !ls.get('wl_base')) pickBase(true);
 }
 function chiefHello() {
-  const d = sheet(`${dots3(2)}<div style="display:grid;place-items:center"><span class="hfl">${HFLAG.replace(/26"/g, '46"')}</span></div><div class="h2" style="font-size:22px;text-align:center;line-height:1.35">${esc(clubBits(C.me.club)[0])}에<br>아직 클럽장이 없어요</div><p class="g" style="font-size:15px;text-align:center">클럽을 소개하고 원정 문의를 받을 수 있어요.<br>클럽을 이끄는 분이면 신청해 주세요!</p><button class="btn main" data-y>클럽장 신청하기</button><button class="btn" data-n>괜찮아요, 그냥 쓸게요</button>`);
-  $('[data-y]', d).onclick = () => { shut(); askChief(); }; $('[data-n]', d).onclick = () => { shut(); go(tab); toast('저장했어요! 이제 타러 가 볼까요?'); };
+  const d = sheet(`${dots3(2)}<div style="display:grid;place-items:center"><span class="hfl">${HFLAG.replace(/26"/g, '46"')}</span></div><div class="h2" style="font-size:22px;text-align:center;line-height:1.35">${esc(clubBits(C.me.club)[0])}에<br>아직 클럽장이 없어요</div><p class="g" style="font-size:15px;text-align:center">클럽을 소개하고 원정 문의를 받을 분이 필요해요.<br>클럽장님께 알려 드릴까요?</p>${INV}${INVG}<button class="btn main" data-y>제가 클럽장이에요 · 신청하기</button><button class="btn" data-n>괜찮아요, 그냥 쓸게요</button>`);
+  $('[data-inv]', d).onclick = inviteChief; $('[data-y]', d).onclick = () => { shut(); askChief(); }; $('[data-n]', d).onclick = () => { shut(); go(tab); toast('저장했어요! 이제 타러 가 볼까요?'); };
 }
 /* 내 정보의 「소속 클럽을 골라 주세요」. 별명이 있으면 클럽만 고르고 바로 저장한다 */
 const myclub = () => C.me.asked && !autoNick(C.me.nick) ? pickClub({ nick: C.me.nick, sail: C.me.sail, club: '', back: v => v.club || v.solo ? saveHello(v) : shut() }) : hello();
