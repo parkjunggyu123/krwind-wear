@@ -24,7 +24,7 @@ const gearLine = g => g ? [['sail', '세일 ', ' m²'], ['wing', '윙 ', ' m²']
 /* 차 이동을 자른 기록은 자른 값으로 보여 준다 */
 function norm(r) {
   const t = r.meta && r.meta.trim;
-  return { ...r, spot: r.meta.spot || '', watch: !!r.meta.watch, fc: r.meta.fc, trim: t, t: t ? t.startTs : r.startTs, sec: t ? t.sec : r.elapsedSec, m: t ? t.m : r.distM, max: t ? t.max : r.maxKts };
+  return { ...r, spot: r.meta.spot || '', memo: r.meta.memo || '', watch: !!r.meta.watch, fc: r.meta.fc, trim: t, t: t ? t.startTs : r.startTs, sec: t ? t.sec : r.elapsedSec, m: t ? t.m : r.distM, max: t ? t.max : r.maxKts };
 }
 const reload = async () => { R = (await call('records')).map(norm); };
 const open_ = async (fn, body) => call('open', { fn, body });
@@ -177,10 +177,21 @@ function mySports(first) {
 }
 
 /* ───────── 1 기록 ───────── */
+const MEMO = '<svg class="mmi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19zM14 7l3 3"/></svg>', MEMOS = ['바람 좋았음', '바람 약했음', '돌풍 많음', '파도 높음', '장비 딱 맞음', '장비 컸음', '장비 작았음', '몸이 무거움'];
+/* 기록 메모. 폰에만 저장하고 서버·랭킹·자랑 카드에는 넣지 않는다 */
+const memoCard = r => r.memo ? `<section class="card p" id="mm"><div class="sb" style="margin-bottom:6px"><h2 class="h2" style="display:flex;align-items:center;gap:7px">${MEMO}메모</h2><button class="mini" data-mm>고치기</button></div><p class="mmt">${esc(r.memo)}</p></section>` : `<button class="card p row mme" id="mm" data-mm>${MEMO}<span class="f"><b style="font-size:16px">오늘 어땠나요?</b><br><span class="g">메모를 남겨 보세요</span></span></button>`;
+function memoSheet(r, done) {
+  const d = sheet(`<div class="sb"><div class="h2" style="font-size:20px">메모</div><span class="g">나만 볼 수 있어요</span></div><div class="mmc">${MEMOS.map(t => `<button class="chip" data-c="${t}">${t}</button>`).join('')}</div><textarea class="t" rows="5" maxlength="300" aria-label="메모" placeholder="예: 백윙 각도를 1도 올리니 이륙이 빨라졌다"></textarea><div class="g" style="text-align:right;margin-top:-6px" id="mn"></div><button class="btn main" data-ok>저장</button><button class="btn" data-n>취소</button>`), t = $('textarea', d);
+  const has = c => t.value.split(/[.\n]+/).some(x => x.trim() === c), view = () => { $('#mn', d).textContent = `${t.value.length} / 300`; $$('[data-c]', d).forEach(b => { const on = has(b.dataset.c); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
+  t.value = r.memo; t.oninput = view; view();
+  $$('[data-c]', d).forEach(b => b.onclick = () => { const c = b.dataset.c, v = t.value.trim(); if (has(c)) t.value = t.value.split('\n').map(l => l.split('.').filter(x => x.trim() !== c).join('.').trim()).filter(Boolean).join('\n'); else { const n = (v ? v + (/[.!?~)\]]$/.test(v) ? ' ' : '. ') : '') + c + '.'; if (n.length > 300) return toast('300자까지 쓸 수 있어요'); t.value = n; } view(); });
+  $('[data-n]', d).onclick = shut;
+  $('[data-ok]', d).onclick = async e => { const b = e.currentTarget, v = t.value.trim(); b.disabled = true; const q = await call('memo', { id: r.id, text: v }); b.disabled = false; if (!q || q.error) return toast((q && q.error) || '저장하지 못했어요'); const was = r.memo; await reload(); shut(); done(v); if (v !== was) toast(v ? '메모를 저장했어요' : '메모를 지웠어요'); };
+}
 const recCard = r => `<button class="card" data-rec="${esc(r.id)}" style="display:block;width:100%">
 <div class="row" style="padding:14px 16px 10px">${icon(r.sportKey)}<div class="f"><div style="font-size:17px;font-weight:800">${esc(r.sportName)} <span class="tag">${r.watch ? '⌚ 워치' : '폰'}</span>${r.water === false ? ' <span class="tag" style="background:#fdeedd;color:#8a4a06">물 밖</span>' : ''}</div><div class="g ell">${day(r.t)}${r.spot ? ' · ' + esc(r.spot) : ''}</div></div></div>
 ${gearHead(r) ? `<div class="ell" style="margin:0 16px 10px;padding:7px 12px;border-radius:12px;background:var(--bg);font-size:13px;font-weight:700;color:var(--navy)">${esc(gearHead(r))}</div>` : ''}
-<div class="t3 g" style="padding:0 16px 14px"><div>거리<br><b style="font-size:20px;color:var(--blue)">${km(r.m)} km</b></div><div>최고 속도<br><b style="font-size:20px;color:var(--org);white-space:nowrap">${spd(r.max)} <small>${U()}</small></b></div><div>시간<br><b style="font-size:20px;color:#15181c">${hms(r.sec)}</b></div></div></button>`;
+<div class="t3 g" style="padding:0 16px 14px"><div>거리<br><b style="font-size:20px;color:var(--blue)">${km(r.m)} km</b></div><div>최고 속도<br><b style="font-size:20px;color:var(--org);white-space:nowrap">${spd(r.max)} <small>${U()}</small></b></div><div>시간<br><b style="font-size:20px;color:#15181c">${hms(r.sec)}</b></div></div>${r.memo ? `<div class="mml">${MEMO}<span class="ell">${esc(r.memo.replace(/\s+/g, ' '))}</span></div>` : ''}</button>`;
 /* 폰과 워치로 동시에 잰 기록은 합계에서 긴 쪽 하나만 센다 (서버 랭킹과 같은 규칙) */
 const once = L => L.filter(s => !L.some(o => { const a = Math.max(o.t, s.t), b = Math.min(o.t + o.sec * 1e3, s.t + s.sec * 1e3); return o !== s && b - a > Math.min(o.sec, s.sec) * 500 && (o.m > s.m || o.m === s.m && o.id > s.id); }));
 /* 합계와 최고에 세는 기록: 차 이동이 섞였거나 물 위가 아니면 뺀다 */
@@ -325,6 +336,7 @@ async function detail(id) {
   const car = !r.trim && r.trimSuggested && carCut(all);
   $('#dx', d).innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">${car ? `<div class="card p" style="background:#fff3dc"><b>차로 이동한 구간이 섞인 것 같아요</b><p class="g" style="margin:3px 0 10px">빼면 거리와 최고 속도가 맞아지고 랭킹에도 올라가요</p><button class="btn main" data-car>차 이동 빼기</button></div>` : ''}
 ${r.m < 50 && !car ? '<div class="card p" style="background:#e3f4f4"><b>거의 움직이지 않은 기록이에요</b><p class="g" style="margin-top:3px">달리면 아래 칸이 모두 채워져요</p></div>' : ''}${rankNote(r, car)}<div class="card p big3">${B('거리', km(r.m), 'km', 'var(--blue)')}${B('최고 속도', spd(r.max), U(), 'var(--org)')}${B('시간', tm(r.sec), '', '#15181c')}${B('평균 속도', spd(avg), U(), 'var(--navy)')}${more.slice(0, 2).join('')}</div>
+${memoCard(r)}
 ${parts.length > 1 ? partsCard() : ''}
 <div class="card p"><div class="sb"><h2 style="font-size:16px;font-weight:800">속도</h2><span style="font-size:14px;font-weight:800;color:var(--navy)" id="cv"></span></div><svg width="100%" height="88" viewBox="0 0 330 88" preserveAspectRatio="none" role="img" aria-label="시간에 따른 속도" style="display:block;margin-top:6px"><path d="M0 81H330" stroke="#c9d2dd" stroke-width="1.500"/>${bars}${marks.map(x => `<path d="M${x.toFixed(1)} 0V84" stroke="#12354b" stroke-width="1.500" stroke-dasharray="4 3"/>`).join('')}<path id="cl" d="M0 0V86" stroke="#12354b" stroke-width="2.500"/></svg><div class="row" style="margin-top:8px"><button class="round" data-play aria-label="다시 보기" style="background:var(--navy);color:#fff"></button><input type="range" min="0" max="${pts.length - 1}" value="${at}" aria-label="시간"></div>${canGear ? `<button class="btn" data-gx style="margin-top:12px;background:#dff4f3;color:#075e61">＋ 중간에 장비를 ${many ? '또 ' : ''}바꿨어요</button>` : ''}</div>
 <div id="fc"></div>${sec('구간 최고 속도', `<div class="t3">${three.join('')}</div>`)}
@@ -335,6 +347,7 @@ ${sec('기록 정보', `<div class="t3">${tile('시작', clock(r.t))}${tile('끝
 ${sec('기록 다듬기', r.trim ? `<div class="row"><div class="f"><b>앞뒤를 잘라 냈어요</b><div class="g">거리와 최고 속도에 넣지 않아요</div></div><button class="mini" data-undo>되돌리기</button></div>` : `<div class="row"><div class="f g">차로 이동한 앞뒤 구간을 뺄 수 있어요</div><button class="mini" data-trim>자르기</button></div>`)}
 <div class="row"><button class="btn main" data-card2>자랑 카드 만들기</button><button class="btn" data-gpx>GPX로 저장</button></div><button class="btn red" data-del>이 기록 지우기</button></div>`;
   const cur = i => { at = i; const p = pts[i]; $('#cv', d).innerHTML = `${(p.t - T0) / 60 | 0}분째 <b style="color:var(--org)">${spd(p.v)} ${U()}</b>`; $('#cl', d).setAttribute('transform', `translate(${(p.t - T0) / Math.max(1, T) * 330})`); $('input', d).value = i; map.paint(); }, pb = $('[data-play]', d); cur(at); pb.innerHTML = ic('play'); $('input[type=range]', d).oninput = e => { stop(); cur(+e.target.value); };
+  const memo = () => { $('#mm', d).outerHTML = memoCard(r); $('[data-mm]', d).onclick = open; }, open = () => memoSheet(r, v => { r.memo = v; memo(); [document, ...stack.map(x => x.d)].flatMap(x => $$(`[data-rec="${CSS.escape(id)}"]`, x)).filter((e, i, L) => L.indexOf(e) === i).forEach(e => { e.outerHTML = recCard(R.find(x => x.id === id) || r); }); }); $('[data-mm]', d).onclick = open;
   const stop = () => { cancelAnimationFrame(playing); playing = 0; pb.innerHTML = ic('play'); pb.setAttribute('aria-label', '다시 보기'); };
   pb.onclick = () => { if (playing) return stop(); if (at >= pts.length - 2) at = 0; const sp = Math.max(8, T / 40); let last = 0, t = pts[at].t; pb.innerHTML = ic('stop'); pb.setAttribute('aria-label', '멈추기'); const f = n => { if (last) t += Math.min(100, n - last) / 1000 * sp; last = n; const i = Math.min(pts.length - 1, idxAtTime(pts, t)); cur(i); if (i < pts.length - 1) playing = requestAnimationFrame(f); else stop(); }; playing = requestAnimationFrame(f); };
   const saveTrim = async (a, z, isCar) => { const q = all.slice(a, z + 1); let m = 0, mxv = 0, sc = 0; q.forEach((p, i) => { mxv = Math.max(mxv, p.v); if (i) { m += haversineM(q[i - 1].lat, q[i - 1].lon, p.lat, p.lon); const dt = p.t - q[i - 1].t; sc += dt > 60 && p.brk ? 0 : dt; } }); await call('trim', { id, trim: { a, b: z, startTs: Math.round(tr.t0 + q[0].t * 1000), sec: Math.max(1, Math.round(sc)), m, max: mxv, car: false, ...cutBest(q, mxv) } }); await reload(); again(id); toast('잘라 냈어요'); wetCheck(); };

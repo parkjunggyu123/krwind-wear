@@ -80,6 +80,15 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             SessionStorage.update(a, o.getString("id")) { it.copy(gear = map.ifEmpty { null }) }
             true
         }
+        // 기록 메모. 폰에만 두고 서버로 보내지 않는다. 비우면 지운다
+        "memo" -> {
+            val id = o.getString("id")
+            if (SessionStorage.loadIndex(a).none { it.id == id }) JSONObject().put("error", "기록을 찾을 수 없어요")
+            else {
+                PhoneStore.put(a, id, "memo" to o.getString("text").trim().take(300).ifEmpty { null })
+                true
+            }
+        }
         // 타는 중에 바꾼 장비 (첫 칸 = 처음 장비). 한 칸이면 안 바꾼 기록이다
         "gearLog" -> {
             val list = o.getJSONArray("log")
