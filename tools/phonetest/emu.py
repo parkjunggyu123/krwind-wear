@@ -79,9 +79,16 @@ def click(*words):
         # 가상 폰 자체의 '응답 없음' 창이 버튼을 가리면 닫는다
         sh('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
         sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); x = sh('shell', 'cat', '/sdcard/u.xml')
-        for w in words:
+        # 가상 폰의 홈 화면 앱이 멈춘 창만 닫는다. 우리 앱이 멈춘 창이면 닫지 않고 실패로 남긴다
+        if "isn't responding" in x:
+            if 'Launcher isn' in x: words_ = ('Close app',)
+            else: say('  응답 없음 창', re.findall(r'text="([^"]*responding)"', x)); words_ = words
+        else: words_ = words
+        for w in words_:
             m = re.search(r'text="[^"]*' + w + r'[^"]*"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
-            if m: a, b, c, d = map(int, m.groups()); sh('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); time.sleep(3); return True
+            if m: a, b, c, d = map(int, m.groups()); sh('shell', 'input', 'tap', str((a + c) // 2), str((b + d) // 2)); time.sleep(3)
+            if m and words_ is words: return True
+            if m: break
         time.sleep(1)
     return False
 n0 = js('R.length'); js("call('backup')"); time.sleep(4); shot('백업창'); ok('백업 저장', click('SAVE', 'Save')); time.sleep(2); old = js('R[0].id'); js(f"call('remove',{{id:'{old}'}}).then(reload)"); time.sleep(2); ok('하나 지움', js('R.length') == n0 - 1)
@@ -106,6 +113,11 @@ if READY:
     AV = js("call('look',{fn:'save_avatar',body:{p_avatar:'11010604222'}}).then(r=>JSON.stringify(r))"); ok('캐릭터 저장', '11010604222' in (AV or ''), AV); ok('이상한 캐릭터는 거절', js("call('look',{fn:'save_avatar',body:{p_avatar:'99999999999'}}).then(r=>!!r.error)")); js("while(stack.length)pop();shut();charPage()"); time.sleep(2); shot('캐릭터'); js("while(stack.length)pop()")
     ok('캐릭터 그림을 사진으로', js("charShot(chRead('11010604222')).then(s=>!!s&&s.startsWith('data:image/jpeg')&&s.length>4000&&s.length<80000)"))
 ok('시상대 캐릭터 읽기', js("open_('avatars',{p_names:['없는사람']}).then(L=>Array.isArray(L))")); js("go('rank')"); time.sleep(4); shot('시상대'); js("go('me')"); time.sleep(1)
+# 시상대를 여러 번 여닫아도 앱이 그대로인지 (그림이 무거워 꺼지지 않는지)
+p0 = sh('shell', 'pidof', PKG).strip()
+for _ in range(20): js("go('rank')"); time.sleep(1.2); js("go('me')"); time.sleep(.4)
+ok('시상대 20번 여닫아도 그대로', p0 and sh('shell', 'pidof', PKG).strip() == p0 and PKG not in sh('logcat', '-d', '-b', 'crash'))
+say('메모리', ' '.join(l.strip() for l in sh('shell', 'dumpsys', 'meminfo', PKG).splitlines() if 'TOTAL PSS' in l or 'Graphics:' in l))
 nw = js("open_('notices').then(L=>Array.isArray(L)?L.length:-1)"); ok('공지 읽기', (nw or 0) >= 0, nw); mc = js("call('look',{fn:'my_club'}).then(r=>JSON.stringify(r))"); ok('내 클럽 읽기', '"admin": false' in (mc or '') or '"admin":false' in (mc or ''), mc)
 js("call('profile',{nick:C.me.nick,sail:'',club:'광양 풍해인'}).then(r=>{if(!r.error)C.me=r})"); time.sleep(2); ok('구글 없이는 클럽장 신청이 막힘', '구글을 먼저' in (js("call('look',{fn:'ask_chief',body:{p_note:''}}).then(r=>r.error||'')") or '')); ok('운영 기능이 막힘', '운영자만' in (js("call('look',{fn:'admin_home'}).then(r=>r.error||'')") or '') and '운영자만' in (js("call('look',{fn:'admin_notice_save',body:{p:{kind:'공지',title:'a',body:'b'}}}).then(r=>r.error||'')") or '')); js("clubSheet('광양 풍해인')"); time.sleep(3); shot('클럽창'); js('shut()'); js("go('rank')"); time.sleep(4); shot('황금무대'); js("news()"); time.sleep(2); shot('공지'); js("while(stack.length)pop()")
 js("go('me')"); ok('구글 단추가 보임', js("C.me.canGoogle&&!!document.querySelector('[data-google]')")); shot('구글단추'); old = js('C.me.nick')
