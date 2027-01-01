@@ -197,7 +197,7 @@ details.info summary{display:flex;align-items:center;gap:8px;min-height:48px;pad
 .sgw{position:absolute;left:0;right:0;bottom:13px;display:flex;align-items:flex-end;justify-content:center;padding:0 2.5%}
 .n1 .sg1{flex-basis:44%}.n2 .sgw{justify-content:flex-start}
 .sg1,.sg2,.sg3{position:relative;flex:0 1 32.5%;min-width:0}.sg1{flex-basis:35%;z-index:2}
-.ppl{display:block;overflow:visible;position:relative;--w:min(140px,34vw);width:var(--w);margin:0 0 -3px calc(50% - var(--w)/2);filter:drop-shadow(0 2px 3px #12354b40)}.sg1 .ppl{--w:min(150px,38vw)}
+.ppl{display:block;overflow:visible;position:relative;--w:min(140px,34vw);width:var(--w);margin:0 0 -3px calc(50% - var(--w)/2)}.sg1 .ppl{--w:min(150px,38vw)}
 .sgb{position:relative;height:110px;padding:9px 3px 0;background:linear-gradient(#fff,#e9f0f5);box-shadow:0 0 0 1px #c3d1da,0 3px 8px #12354b30;display:flex;flex-direction:column;align-items:center}
 .sgb::before{content:'';position:absolute;left:0;right:0;top:0;height:7px;background:#fff;border-bottom:1px solid #d5e0e7}
 .sgb b{font:700 27px/1.15 Num,sans-serif;color:#6f7e8a}.sgb span{white-space:nowrap}.sgb>span{font:700 20px/1.2 Num,sans-serif;color:#0b6f73}.sgb small{font-size:13px}
