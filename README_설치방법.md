@@ -4,6 +4,8 @@
 > **WindLog** 워치 앱이며, GitHub에 올리면 **GitHub Actions가 자동으로 `wear-debug.apk`를 만들어 줍니다.**
 > PC에 Android Studio를 설치할 필요가 **전혀 없습니다.**
 >
+> **폰 v0.10.1 (versionCode 133) · 워치 v1.16.1 (versionCode 1009)** — 「제주 월령 패들보드」 자리를 숲속에서 월령포구 앞바다로 고침(지도·예보·가까운 스팟). 저장 칸 변화 없음.
+>
 > **폰 v0.10.0 (versionCode 132) · 워치 v1.16.0 (versionCode 1008)** — **물 위에서 탄 기록만 랭킹에**: 기록이 끝나면 기기 안에서 지나온 길 20곳을 지도(OpenStreetMap)의 물 색과 견줘 60% 이상이면 올림. 0.5km부터. 서버에는 「맞다」는 답만 보내고 좌표는 보내지 않음. 물 밖·차 이동 기록은 이달 거리와 최고 속도에서도 뺌. **황금 무대 시상대**, **최고 등급 배지 3개**(창단 테스터: 출시 전에 14일 동안 이어서 쓴 사람만, 받은 순서로 번호 · 스피드왕 · 거리왕), **공지 · 업데이트**(눌러야만 보임), **클럽장 신청 · 클럽 소개 · 원정 문의 · 소개글 신고**, 운영자 화면. 저장 칸: 기록 목록에 `water` 를 새로 더했고(없으면 아직 확인 전), 화면에는 `wl_news`·`wl_club` 만 더해 기존 값은 그대로 읽힘. 서버의 `11_water.sql`·`12_notices.sql`·`13_clubs.sql` 이 먼저 적용돼 있어야 함. 숫자 글꼴 Barlow Condensed(SIL OFL 1.1, © The Barlow Project Authors).
 
 > **폰 v0.9.1 (versionCode 131)** — 이름을 눌렀을 때 프로필이 안 열리던 문제 고침. 저장 칸 변화 없음.
@@ -299,7 +301,7 @@ krwind-wear/
 | Wear Compose (material · foundation) | 1.3.1 |
 | Play Services Location | 21.3.0 |
 | compileSdk / targetSdk / minSdk | 35 / 35 / 30 (Wear OS 3.0+) — Play 신규 Wear 앱 targetSdk 35 요구사항 대응 |
-| 앱 버전 | 워치 versionCode **1007** · versionName **1.15.1** / 폰 versionCode **131** · versionName **0.9.1** |
+| 앱 버전 | 워치 versionCode **1009** · versionName **1.16.1** / 폰 versionCode **133** · versionName **0.10.1** |
 | 패키지명 · 앱 이름 | `com.krwind.wear` · **윈드로그**(WindLog) |
 
 ---
