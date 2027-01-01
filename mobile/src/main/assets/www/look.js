@@ -106,8 +106,9 @@ function blockList() {
 /* ───────── 내 프로필 ───────── */
 const myLook = () => ({ ...(C.look || C.me.login && ls.get('wl_look', null) || {}), nickname: C.me.nick || '별명 없음', sail_no: C.me.sail, club: C.me.club });
 async function loadLook() {
-  if (!C.look) C.look = ls.get('wl_look', null); if (!C.me.login) { C.look = null; return; }
+  if (!C.look) C.look = ls.get('wl_look', null); if (!C.me.login) { C.look = null; tellBadge(); return; }
   const r = await call('look', { fn: 'my_look' }); if (r && r.data && r.data.pub) { C.look = r.data; ls.set('wl_look', r.data); }
+  tellBadge();
 }
 /* 새 배지를 받았으면 한 번만 축하한다 */
 function cheer() {

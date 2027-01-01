@@ -137,16 +137,22 @@ object PhoneStore {
         val place: Place? = (PLACE_LIST_PUBLIC + com.krwind.wear.data.Places.extra).firstOrNull { it.name == spot }
         val la = place?.seaLat ?: lat?.let { Math.round(it * 10) / 10.0 } ?: return false
         val lo = place?.seaLon ?: lon?.let { Math.round(it * 10) / 10.0 } ?: return false
+        val zone = ZoneId.systemDefault()
+        val day = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().toString()
+        put(context, id, "fc" to (dayForecast(context, la, lo, zone.id, day) ?: return false))
+        return true
+    }
+
+    /** 그 자리의 하루치(0~23시) 예보. 못 받으면 null. [zone] = "auto" 면 그곳 시각이다 */
+    fun dayForecast(context: Context, la: Double, lo: Double, zone: String, day: String): JSONObject? {
         return try {
-            val zone = ZoneId.systemDefault()
-            val day = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().toString()
-            val q = String.format(Locale.US, "?latitude=%.4f&longitude=%.4f&timezone=%s&start_date=%s&end_date=%s", la, lo, zone.id.replace("/", "%2F"), day, day)
+            val q = String.format(Locale.US, "?latitude=%.4f&longitude=%.4f&timezone=%s&start_date=%s&end_date=%s", la, lo, zone.replace("/", "%2F"), day, day)
             val url = "https://api.open-meteo.com/v1/forecast$q&wind_speed_unit=ms&hourly=" + VARS.values.joinToString(",")
             val sp = forecastPrefs(context)
             val ids = sp.getString("ids", "").orEmpty().split(',').filter { it.isNotEmpty() }
             // 바람 화면에서 고른 예보로 받고, 그 예보에 자료가 없으면 자동으로 고른 것으로 받는다
             val picked = if (ids.isEmpty()) null else mix(get("$url&models=" + ids.joinToString(",")).getJSONObject("hourly"), ids)
-            val w = picked ?: mix(get(url).getJSONObject("hourly"), listOf("")) ?: return false
+            val w = picked ?: mix(get(url).getJSONObject("hourly"), listOf("")) ?: return null
             val sea = try {
                 get("https://marine-api.open-meteo.com/v1/marine$q&hourly=sea_level_height_msl").getJSONObject("hourly").optJSONArray("sea_level_height_msl")
             } catch (_: Exception) {
@@ -154,10 +160,9 @@ object PhoneStore {
             }
             val fc = w.put("at", System.currentTimeMillis()).put("day", day).put("sea", sea)
             if (picked != null) fc.put("m", sp.getString("name", ""))
-            put(context, id, "fc" to fc)
-            true
+            fc
         } catch (_: Exception) {
-            false
+            null
         }
     }
 

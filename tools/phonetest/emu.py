@@ -26,7 +26,9 @@ def connect():
 def js(e):
     W[1] += 1; W[0].send(json.dumps(dict(id=W[1], method='Runtime.evaluate', params=dict(expression=e, awaitPromise=True, returnByValue=True))))
     while True:
-        r = json.loads(W[0].recv())
+        try: r = json.loads(W[0].recv())
+        except Exception:  # 앱이나 화면 그리기가 꺼졌으면 이유를 남긴다
+            say('연결 끊김:', e[:200], '| 앱', sh('shell', 'pidof', PKG).strip() or '없음'); say(sh('logcat', '-d', '-b', 'crash')[-3500:]); say('\n'.join(l for l in sh('logcat', '-d').splitlines() if any(t in l for t in ('lowmemorykiller', 'am_proc_died', 'has died', 'Fatal signal', 'RenderProcessGone', 'render_process', 'gfxstream', 'cr_', 'Killing')))[-3500:]); raise
         if r.get('id') == W[1]:
             if 'exceptionDetails' in r['result']: say('  화면 오류', json.dumps(r['result']['exceptionDetails'], ensure_ascii=False)[:300])
             return r['result']['result'].get('value')
@@ -130,6 +132,27 @@ for _ in range(3):
 sh('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1'); time.sleep(3)
 ok('구글 계정이 없거나 닫아도 별명 그대로', js("!!window.GR&&!window.GR.google&&window.GR.nick==='%s'" % old), js('JSON.stringify(window.GR)')); shot('구글닫은뒤')
 r = js("call('wipe').then(r=>r.error||'ok')"); ok('서버 기록 모두 지움', r == 'ok', r); ok('랭킹에서도 사라짐', wait("open_('ranking',{p_period:'today',p_by:'distance'}).then(L=>!L.some(x=>x.nickname==='%s'))" % name, 20))
+# ── 알림 ── 낮 12시인 시간대로 바꿔서 밤이라 안 보내는 일이 없게 한다
+off = 12 - time.gmtime().tm_hour; sh('shell', 'cmd', 'alarm', 'set-timezone', f"Etc/GMT{-off:+d}"); sh('shell', 'setprop', 'persist.sys.timezone', f"Etc/GMT{-off:+d}"); sh('shell', 'pm', 'grant', PKG, 'android.permission.POST_NOTIFICATIONS')
+sh('shell', 'am', 'force-stop', PKG); sh('shell', 'am', 'start', '-n', PKG + '/.MainActivity'); connect(); wait('ready', 15); say('폰 시각', sh('shell', 'date').strip(), js('new Date().getHours()'))
+note = lambda: sh('shell', 'dumpsys', 'notification', '--noredact'); posted = lambda t: any(t in l for l in note().split('mNotificationList')[0].split('Notification List:')[-1].splitlines())
+def tap(t):  # 알림 창을 내리고 그 글자를 누른다
+    sh('shell', 'cmd', 'statusbar', 'expand-notifications'); time.sleep(3); sh('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); x = sh('shell', 'cat', '/sdcard/u.xml'); import re
+    m = [b for n, b in re.findall(r'text="([^"]*)"[^>]*?bounds="(\[[^"]+)"', x) if t in n]; shot('알림창')
+    if not m: say('  알림 창에 없음', t, re.findall(r'text="([^"]+)"', x)[:30]); sh('shell', 'cmd', 'statusbar', 'collapse'); return False
+    a_, b_, c_, d_ = map(int, re.findall(r'\d+', m[0])); sh('shell', 'input', 'tap', str((a_ + c_) // 2), str((b_ + d_) // 2)); time.sleep(3); return True
+js("go('me');alertPage().then(windAlerts)"); time.sleep(2); ok('알림 허락됨', js('AL.allowed')); SP = ['제주 삼양 윈드서핑', '무이네 (Mui Ne)', '부산 송정 클럽', '고성 당항포 클럽', '광양 풍해인']
+r = js("(async()=>{AL.spots=%s.map(place).filter(Boolean).map(p=>({n:p.name,la:p.lat,lo:p.lon,ms:3,h:1,dir:'any',secs:ALL8,on:true}));await alSave();return AL.spots.length})()" % json.dumps(SP, ensure_ascii=False)); ok('지역 저장', (r or 0) >= 4, r); time.sleep(1); js("alTop().show()"); shot('바람알림')
+j = sh('shell', 'dumpsys', 'jobscheduler', PKG); ok('다음 확인이 예약됨', 'SystemJobService' in j, j[:600])
+t = json.loads(js("call('alertsTry').then(r=>JSON.stringify(r))") or '{}'); ok('예보 다 받음', t.get('fail') == 0, t); time.sleep(2); ok('바람 알림이 옴', (t.get('sent') or 0) > 0 and posted('바람'), t); say('바람 알림:', t, [l.strip()[:220] for l in note().splitlines() if 'android.title=' in l or 'android.bigText=' in l][:12])
+# 폰이 계산한 것과 화면 미리보기가 같은지
+pv = js("(async()=>{const o=[];for(const s of AL.spots){const w=await weather(place(s.n)),M=mdRows(w,mdMain());if(runOf(M.w.slice(24,48),M.d.slice(24,48),s.ms,s.h,s.secs))o.push(s.n)}return JSON.stringify(o)})()"); ok('미리보기와 알림 수가 같음', len(json.loads(pv or '[]')) == t.get('sent'), (pv, t))
+sh('shell', 'input', 'keyevent', 'KEYCODE_HOME'); time.sleep(1); hit = tap('바람 좋아요') or tap('바람이 아주 세요'); ok('누르면 내일 예보로', hit and wait("tab==='wind'&&dayNow===1", 10), js('JSON.stringify([tab,dayNow,spotNow])')); shot('알림으로연예보')
+js("call('alertsClear')"); time.sleep(1); js("call('alertsSoon')"); time.sleep(12); ok('정한 시각 일이 알림을 보냄', 'sent' in sh('shell', 'run-as', PKG, 'cat', f'/data/data/{PKG}/shared_prefs/windlog_alerts.xml') and posted('바람')); js("call('alertsClear')"); time.sleep(1); js("call('alertsSoon')"); time.sleep(8); ok('같은 날 두 번은 안 보냄', not posted('바람 좋아요') and not posted('바람이 아주'))
+js("call('alertsClear')"); js(TW); js("reload().then(()=>call('watchTell'))"); time.sleep(2); ok('워치 기록 알림', posted('워치 기록이 저장됐어요')); ok('눌러서 메모', tap('메모 남기기') and wait("!!document.querySelector('#sheet textarea')", 10)); js("shut();while(stack.length)pop()"); js("call('remove',{id:(R.find(r=>r.watch)||{}).id||'x'}).then(reload)")
+g['v'] = 6; js("call('alertsStill',{ms:25000})"); js("go('home');begin('SUP')"); wait('C.live.fix', 30); time.sleep(40); ok('움직이면 안 울림', not posted('아직 기록 중')); g['v'] = 0; ok('멈추면 알림', any(time.sleep(5) or posted('아직 기록 중') for _ in range(14))); ok('계속 탈래요', tap('계속 탈래요')); time.sleep(3); sh('shell', 'cmd', 'statusbar', 'collapse'); ok('알림만 사라지고 기록은 그대로', not posted('아직 기록 중') and js('C.live.on')); time.sleep(35); ok('계속 멈춰 있어도 또 안 울림', not posted('아직 기록 중'))
+g['v'] = 6; time.sleep(25); g['v'] = 0; ok('다시 타다 멈추면 또 알림', any(time.sleep(5) or posted('아직 기록 중') for _ in range(14))); n0 = js('R.length'); ok('알림에서 끝내기', tap('끝내기')); sh('shell', 'cmd', 'statusbar', 'collapse'); ok('기록이 저장됨', wait("!C.live.on&&!C.live.saving&&R.length>%d" % (n0 or 0), 30), js('JSON.stringify([C.live,R.length])')); ok('끝내면 알림도 사라짐', not posted('아직 기록 중')); g['v'] = 7.5
+js("(async()=>{AL.spots=[];await alSave()})()"); js("call('wipe')"); ok('알림 시험 동안 안 꺼짐', PKG not in sh('logcat', '-d', '-b', 'crash'))
 sh('shell', 'monkey', '-p', PKG, '--throttle', '60', '--pct-syskeys', '0', '-s', '7', '1200', t=180); time.sleep(3); c = sh('logcat', '-d', '-b', 'crash'); ok('마구 눌러도 안 꺼짐', PKG not in c, c[:2500]); shot('마구누른뒤')
 connect(); ok('마구 누른 뒤 서버 흔적 지움', js("call('wipe').then(r=>r.error||'ok')") == 'ok')
 g['on'] = False; open('out/logcat.txt', 'w').write('\n'.join(l for l in sh('logcat', '-d').splitlines() if 'WindLog' in l or 'chromium' in l or 'AndroidRuntime' in l)[-20000:]); say('실패', len(bad), bad)

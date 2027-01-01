@@ -31,6 +31,7 @@ import androidx.webkit.WebViewAssetLoader
 import com.krwind.wear.data.SessionStorage
 import com.krwind.wear.net.CloudPrefs
 import com.krwind.wear.net.Cloud
+import com.krwind.wear.phone.Alerts
 import com.krwind.wear.phone.Bridge
 import com.krwind.wear.phone.PhoneRecordingService
 import com.krwind.wear.phone.PhoneStore
@@ -51,6 +52,51 @@ class MainActivity : ComponentActivity() {
 
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         asking?.complete(hasFineLocation())
+    }
+
+    private var askingAlert: CompletableDeferred<Unit>? = null
+    private val askAlert = registerForActivityResult(ActivityResultContracts.RequestPermission()) { askingAlert?.complete(Unit) }
+
+    /** 알림을 켤 때만 묻는다. 허락했으면 true */
+    suspend fun allowAlerts(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askingAlert?.complete(Unit)
+            val d = CompletableDeferred<Unit>()
+            askingAlert = d
+            withContext(Dispatchers.Main) { askAlert.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            d.await()
+        }
+        return Alerts.allowed(this)
+    }
+
+    /** 폰 설정의 윈드로그 알림 화면 */
+    fun alertSettings() = runOnUiThread {
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 알림을 눌러서 켰으면 화면이 준비된 뒤에 열 곳 */
+    @Volatile private var where: String? = null
+    fun takeOpen(): String? = where.also { where = null }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val w = intent.getStringExtra("open") ?: return
+        js("window.WL&&WL.open(${JSONObject.quote(w.take(100))})")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        front = true
+        Alerts.opened(this)
+    }
+
+    override fun onStop() {
+        front = false
+        super.onStop()
     }
 
     private val pickBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -104,6 +150,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PhoneStore.setup()
         PhoneStore.loadExtra(this)
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) where = intent.getStringExtra("open")?.take(100)
+        Alerts.plan(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -245,7 +293,9 @@ class MainActivity : ComponentActivity() {
         runOnUiThread { pickRestore.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }
     }
 
-    private companion object {
-        const val HOST = "appassets.androidplatform.net"
+    companion object {
+        /** 앱 화면이 보이는 중 */
+        @Volatile var front = false
+        private const val HOST = "appassets.androidplatform.net"
     }
 }
