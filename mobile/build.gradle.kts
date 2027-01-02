@@ -17,12 +17,15 @@ android {
     defaultConfig {
         minSdk = 26
         targetSdk = 36       // Play 2026-08-31 부터 폰 앱은 36 이상 필수 (워치는 35)
-        versionCode = 144    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
-        versionName = "0.17.2"
+        versionCode = 145    // 폰 대역 100~999 (워치는 1000~). 올릴 때마다 +1
+        versionName = "0.18.0"
         buildConfigField("String", "SERVER_URL", "\"${server.getProperty("url")}\"")
         buildConfigField("String", "SERVER_KEY", "\"${server.getProperty("publishableKey")}\"")
         // 구글로 계속하기. 비어 있으면 버튼이 나오지 않는다
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${server.getProperty("googleWebClientId", "").trim()}\"")
+        // 바로 오는 알림. google-services.json 이 하는 일을 여기서 한다
+        for ((k, v) in mapOf("google_app_id" to "firebaseAppId", "gcm_defaultSenderId" to "firebaseSenderId", "project_id" to "firebaseProjectId", "google_api_key" to "firebaseApiKey"))
+            resValue("string", k, server.getProperty(v, "").trim())
     }
 
     // 워치와 함께 쓰는 코드(GPS 계산 · 기록 저장 · 서버)와 종목 그림
@@ -58,5 +61,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    // 바로 오는 알림 (사용 분석 도구는 넣지 않는다)
+    implementation("com.google.firebase:firebase-messaging:24.0.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

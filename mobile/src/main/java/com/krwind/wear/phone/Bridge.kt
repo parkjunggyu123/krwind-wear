@@ -144,12 +144,13 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             Cloud.setShare(a, o.getBoolean("live"), o.getBoolean("rank"))
             me()
         }
-        "profile" -> result(Cloud.saveProfile(a, o.getString("nick"), o.optString("sail"), o.optString("club")))
+        "profile" -> result(Cloud.saveProfile(a, o.getString("nick"), o.optString("sail"), o.optString("club"))).also { Push.later(a) }
         "pair" -> result(Cloud.pairAccept(a, o.getString("code")))
         "google" -> try {
             // merge: 방금 물어본 합치기를 이어서 한다 (계정을 다시 고르지 않는다)
             val r = if (o.optBoolean("merge")) Cloud.googleLogin(a, null, "", "", true)
             else GoogleLogin.ask(a).let { Cloud.googleLogin(a, it.idToken, it.nonce, it.email, false) }
+            Push.later(a)
             me().put("how", r.optString("how")).put("ask", r.optJSONObject("ask")).put("error", r.opt("error"))
         } catch (e: GoogleLogin.Stop) {
             me().put("stop", true).put("error", e.message?.ifEmpty { null })
@@ -159,7 +160,10 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "look" -> if (o.getString("fn") in LOOK) Cloud.look(a, o.getString("fn"), o.optJSONObject("body") ?: JSONObject()) else null
         "pickPhoto" -> a.pickPhoto(o.optBoolean("long"))
         "noticePic" -> noticePic(o.getString("id"), o.optBoolean("small"), o.optBoolean("own"))
-        "logout" -> result(Cloud.logout(a, o.optBoolean("force")))
+        "logout" -> {
+            val e = Cloud.logout(a, o.optBoolean("force")) { Push.forget(a) }
+            result(e)
+        }
         "refresh" -> {
             val p = Cloud.profile(a)
             me().put("devices", p?.optInt("devices") ?: 0).put("ok", p != null)
@@ -196,11 +200,13 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
             Alerts.save(a, o)
             Alerts.state(a)
         }
-        "alertsAsk" -> JSONObject().put("allowed", a.allowAlerts())
+        "alertsAsk" -> JSONObject().put("allowed", a.allowAlerts()).also { Push.later(a) }
         "alertsPhone" -> a.alertSettings()
         "alertsTry" -> Alerts.wind(a, now = true)
         "alertsBadge" -> Alerts.badge(a, o.getBoolean("need"))
         "alertsSoon" -> if (BuildConfig.DEBUG) { Alerts.soon(a); true } else false
+        "pushProbe" -> if (BuildConfig.DEBUG) Push.probe() else false
+        "pushTry" -> if (BuildConfig.DEBUG) Alerts.push(a, o.keys().asSequence().associateWith { o.getString(it) }) else false
         "alertsClear" -> if (BuildConfig.DEBUG) { Alerts.clear(a); true } else false
         "alertsStill" -> if (BuildConfig.DEBUG) Alerts.setStill(a, o.getLong("ms")) else false
         "unit" -> prefs.unit = o.getString("v")

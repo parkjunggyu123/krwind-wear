@@ -301,6 +301,7 @@ object Cloud {
         "bad_text" in t -> "글자는 6글자까지예요. 특수 문자는 못 써요"
         "no_badge" in t -> "아직 받지 않은 배지예요"
         "too_many" in t -> "오늘은 너무 많이 했어요. 내일 다시 해 주세요"
+        "bad_name" in t -> "실명을 다시 봐 주세요. 한글이나 영문으로 두 글자부터예요"
         "need_google" in t -> "구글을 먼저 연결해 주세요"
         "no_club" in t -> "소속 클럽을 먼저 정해 주세요"
         "club_taken" in t -> "이 클럽에는 이미 클럽장이 있어요"
@@ -397,9 +398,10 @@ object Cloud {
     }
 
     /** 구글 로그아웃. 못 보낸 기록이 남아 있으면 "queue" 를 돌려주고 멈춘다. 이 폰의 기록은 지우지 않는다 */
-    suspend fun logout(context: Context, force: Boolean): String? {
+    suspend fun logout(context: Context, force: Boolean, before: suspend () -> Unit = {}): String? {
         val p = CloudPrefs(context)
         if (!force && (p.shareDirty || p.queue().isNotEmpty())) flush(context)
+        if (force || p.queue().isEmpty()) before()   // 알림 주소 지우기처럼 로그인이 있어야 하는 일
         return withContext(Dispatchers.IO) {
             net.withLock {
                 if (!force && p.queue().isNotEmpty()) return@withLock "queue"

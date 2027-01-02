@@ -33,14 +33,19 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * 알림. 모두 폰 안에서 정하고 보낸다 (서버로 보내는 것이 없다). 설정은 화면(alerts.js)이 만들고 여기에 저장한다.
- * 밤 9시부터 아침 8시까지는 보내지 않는다. 기록 끝내기를 잊은 것만 예외다.
+ * 알림. 바람·기록·배지 알림은 모두 폰 안에서 정하고 보낸다. 다른 사람이 한 일(PUSH)만 서버가 보내 준다 (Push.kt).
+ * 설정은 화면(alerts.js)이 만들고 여기에 저장한다.
+ * 밤 9시부터 아침 8시까지는 보내지 않는다. 기록 끝내기를 잊은 것만 예외이고, 서버가 보낸 것은 소리 없이 띄운다.
  */
 object Alerts {
     const val WIND = "windlog_wind"
     const val FORGOT = "windlog_forgot"
     const val NEWS = "windlog_news"
+    const val CLUB = "windlog_club"
     const val FORGOT_ID = 4302
+
+    /** 서버가 보내 주는 알림: 우리 클럽 첫 입수 · 새 회원(클럽장) · 클럽장 신청 · 신고 · 건의(운영자) */
+    val PUSH = listOf("first", "join", "op_chief", "op_report", "op_ask")
     private const val TAG = "windlog-wind"
     private const val BADGE = "windlog-badge"
 
@@ -77,6 +82,7 @@ object Alerts {
         }
         return JSONObject().put("hour", o.optInt("hour", 19).coerceIn(17, 20)).put("days", JSONArray(ints(o.optJSONArray("days"), 0..6).ifEmpty { (0..6).toList() }))
             .put("spots", spots).put("stop", o.optBoolean("stop", true)).put("watch", o.optBoolean("watch", true)).put("badge", o.optBoolean("badge", true))
+            .apply { for (k in PUSH) put(k, o.optBoolean(k, true)) }
     }
 
     fun save(context: Context, o: JSONObject) {
@@ -99,9 +105,10 @@ object Alerts {
         nm.createNotificationChannel(NotificationChannel(WIND, "바람 알림", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(FORGOT, "기록 끝내기를 잊었을 때", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(NEWS, "기록과 배지 소식", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CLUB, "클럽 소식", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
-    /** 눌렀을 때 앱에서 열 곳: wind:날짜|스팟 · alert:스팟 · rec:기록 · memo:기록 */
+    /** 눌렀을 때 앱에서 열 곳: wind:날짜|스팟 · alert:스팟 · rec:기록 · memo:기록 · live · club · admin */
     fun open(context: Context, where: String): PendingIntent = PendingIntent.getActivity(
         context, where.hashCode(), Intent(context, MainActivity::class.java).putExtra("open", where).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -207,6 +214,16 @@ object Alerts {
         else post(context, NEWS, "watch", 4311, "⌚ 워치 기록 ${list.size}개가 저장됐어요", "가장 최근: $line", open(context, "rec:${s.id}"))
     }
 
+    // ------------------------------------------------------------------ 서버가 보낸 것
+
+    fun push(context: Context, d: Map<String, String>): Boolean {
+        val kind = d["kind"] ?: return false
+        val title = d["title"]?.take(60) ?: return false
+        if (kind !in PUSH || !on(context, kind)) return false
+        val tap = d["tap"]?.takeIf { it in setOf("live", "club", "admin") } ?: "home"
+        return post(context, CLUB, kind, 4320, title, d["body"]?.take(160) ?: "", open(context, tap), silent = quiet())
+    }
+
     // ------------------------------------------------------------------ 창단 테스터 배지
 
     /** 화면이 알려 준다: 아직 배지를 못 받았고 받을 수 있는 사람인지 */
@@ -217,6 +234,7 @@ object Alerts {
 
     /** 앱을 열 때마다 일주일 뒤로 미룬다. 그래서 일주일 동안 안 열었을 때만 한 번 울린다 */
     fun opened(context: Context) {
+        Push.later(context)
         val p = prefs(context)
         p.edit().putLong("opened", System.currentTimeMillis()).apply()
         val wm = WorkManager.getInstance(context.applicationContext)

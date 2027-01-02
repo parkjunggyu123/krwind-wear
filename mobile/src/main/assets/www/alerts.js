@@ -1,5 +1,5 @@
 'use strict';
-/* 알림 설정. 저장은 폰(Alerts.kt)에만 하고 서버로 보내지 않는다.
+/* 알림 설정. 바람 알림의 지역과 조건은 폰(Alerts.kt)에만 저장한다. 클럽·운영자 알림은 이 폰의 알림 주소와 끈 것만 서버에 적는다 (Push.kt).
    방향 칸은 북 0 · 북동 1 … 북서 7, 바람이 불어오는 쪽. runOf 는 WindRule.kt 의 find 와 똑같은 답을 내야 한다 */
 const ALL8 = [0, 1, 2, 3, 4, 5, 6, 7], DOW = '일월화수목금토', secOf = d => Math.floor((((d % 360) + 360) % 360 + 22.5) / 45) % 8;
 let AL = null;
@@ -25,10 +25,11 @@ const alSum = () => { const L = AL.spots.filter(s => s.on); return L.length ? `$
 const alTop = () => stack[stack.length - 1], alShow = d => { const s = stack.find(x => x.d === d); if (s && s.show) s.show(); };
 
 async function alertPage() {
+  if (C.me.login && !C.club) await loadClub();   // 클럽장·운영자 칸을 보여 줄지
   AL = await call('alerts'); if (!AL || !AL.spots) return toast('잠시 뒤 다시 해 주세요');
   const d = push(`${pageTop('알림')}<div class="pad" data-alp></div>`), box = $('[data-alp]', d), row = (t, s, k) => `<div class="li"><span class="f"><b>${t}</b><br><span class="g">${s}</span></span>${asw(AL[k], k, t)}</div>`, hd = t => `<div class="g" style="font-weight:800;margin:4px 4px -4px">${t}</div>`;
   const draw = () => {
-    box.innerHTML = `${alOff()}<button class="card p row" data-w style="width:100%;text-align:left;gap:13px;background:#e3f4f4"><span style="font-size:30px">💨</span><span class="f"><b style="font-size:17px">바람 알림</b><br><span class="g">${alSum()}</span></span><span class="val">${AL.spots.length ? '고치기' : '만들기'} ›</span></button>${hd('기록할 때')}<section class="card">${row('끝내기를 잊었을 때', '30분 동안 안 움직이면 알려 드려요', 'stop')}${row('워치 기록이 왔을 때', '폰에 저장되면 알려 드려요', 'watch')}</section>${hd('소식')}<section class="card">${row('창단 테스터 배지 지키기', '처음부터 다시 세기 전에 한 번', 'badge')}</section><p class="g" style="text-align:center;line-height:1.6">밤 9시부터 아침 8시까지는 보내지 않아요<br>끝내기 알림만 예외예요</p>`;
+    const K = C.club || {}, sec = (t, h) => h ? `${hd(t)}<section class="card">${h}</section>` : ''; box.innerHTML = `${alOff()}<button class="card p row" data-w style="width:100%;text-align:left;gap:13px;background:#e3f4f4"><span style="font-size:30px">💨</span><span class="f"><b style="font-size:17px">바람 알림</b><br><span class="g">${alSum()}</span></span><span class="val">${AL.spots.length ? '고치기' : '만들기'} ›</span></button>${hd('기록할 때')}<section class="card">${row('끝내기를 잊었을 때', '30분 동안 안 움직이면 알려 드려요', 'stop')}${row('워치 기록이 왔을 때', '폰에 저장되면 알려 드려요', 'watch')}</section>${sec('우리 클럽', (C.me.login && C.me.club ? row('오늘 첫 입수', '하루에 한 번, 처음 들어간 사람만', 'first') : '') + (K.chief ? row('새 회원', '누가 우리 클럽을 고르면 · 클럽장만 보여요', 'join') : ''))}${sec('운영자에게만 보여요', K.admin ? row('클럽장 신청', '실명은 알림에 안 나와요', 'op_chief') + row('신고', '프로필·클럽 소개 신고', 'op_report') + row('건의·문의', '스팟 등록 요청도 함께', 'op_ask') : '')}${hd('소식')}<section class="card">${row('창단 테스터 배지 지키기', '처음부터 다시 세기 전에 한 번', 'badge')}</section><p class="g" style="text-align:center;line-height:1.6">밤 9시부터 아침 8시까지는 보내지 않아요<br>끝내기 알림만 예외예요${C.me.login && C.me.club || K.admin ? '<br>클럽·운영자 알림은 밤에는 소리 없이 와요' : ''}</p>`;
     $('[data-w]', box).onclick = windAlerts; alWire(box, draw); $$('[data-al]', box).forEach(b => b.onclick = async () => { const k = b.dataset.al; AL[k] = !AL[k]; draw(); await alSave(); if (AL[k]) await alAllow(); draw(); });
   }; alTop().show = draw; draw();
 }
@@ -96,6 +97,9 @@ async function openWhere(w) {
   if (k === 'wind') { const [day, ...r] = v.split('|'), n = r.join('|'); if (!place(n)) return go('wind'); const t = new Date(); see(n); dayNow = Math.max(0, Math.min(7, Math.round((new Date(day + 'T00:00') - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5) || 0)); go('wind'); }
   else if (k === 'alert') { go('me'); await alertPage(); if (!AL) return; windAlerts(); const d = alTop().d, s = AL.spots.find(x => x.n === v); if (s) editSpot(s, () => alShow(d)); }
   else if (k === 'rec' || k === 'memo') { await reload(); go('home'); if (!R.some(r => r.id === v)) return; await detail(v); if (k === 'memo') { const b = $('#over [data-mm]'); if (b) b.click(); } }
+  else if (k === 'live') go('live');
+  else if (k === 'club') go('me');
+  else if (k === 'admin') { go('me'); admin(); }
   else go('home');
 }
 /* 폰 설정에서 알림을 켜고 돌아오면 노란 줄을 없앤다 */
