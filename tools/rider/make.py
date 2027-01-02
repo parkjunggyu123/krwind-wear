@@ -4,7 +4,7 @@
 import base64, os, sys
 import numpy as np
 from skimage.measure import marching_cubes
-import fast_simplification as fs
+from scipy.sparse import coo_matrix
 V = lambda *a: np.array(a, float)
 unit = lambda v: v / (np.linalg.norm(v) + 1e-9)
 hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
@@ -44,13 +44,24 @@ def frame(x, z): z = unit(z); y = unit(np.cross(z, x)); return np.array([unit(np
 class Model:
     def __init__(s): s.parts = []; s.occ = []
     def sdf(s, f, lo, hi, col, mat=0, step=.011, tris=3000, occ=True):
-        lo, hi = np.array(lo, float), np.array(hi, float); n = np.ceil((hi - lo) / step).astype(int) + 1
-        g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * step for i in range(3)], indexing='ij'), -1).reshape(-1, 3)
-        v, t, _, _ = marching_cubes(f(g).reshape(n), 0, spacing=(step,) * 3); v = v + lo
-        if len(t) > tris: v, t = fs.simplify(v.astype(np.float32), t.astype(np.int32), 1 - tris / len(t)); v = v.astype(float)
-        e = .004; N = np.stack([f(v + e * np.eye(3)[i]) - f(v - e * np.eye(3)[i]) for i in range(3)], 1); N /= np.linalg.norm(N, axis=1)[:, None] + 1e-9
+        lo, hi = np.array(lo, float), np.array(hi, float); step = max(step, .004)
+        for _ in range(4):  # 면 수에 맞는 고른 간격을 찾아 깎고, 점을 겉면에 딱 붙인다 (면을 줄이면 길쭉한 면 때문에 얼룩이 진다)
+            n = np.ceil((hi - lo) / step).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * step for i in range(3)], indexing='ij'), -1).reshape(-1, 3)
+            v, t, _, _ = marching_cubes(f(g).reshape(n), 0, spacing=(step,) * 3); v = v + lo; t = t.astype(np.int64)
+            if len(t) <= tris * 1.1: break
+            step *= (len(t) / tris) ** .5
+        e = .006; nr = lambda v: (lambda N: N / (np.linalg.norm(N, axis=1)[:, None] + 1e-9))(np.stack([f(v + e * np.eye(3)[i]) - f(v - e * np.eye(3)[i]) for i in range(3)], 1))
+        for _ in range(2): v = v - nr(v) * np.clip(f(v), -step, step)[:, None] * .9
+        N = nr(v)
         a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; bad = (np.cross(b - a, c - a) * N[t[:, 0]]).sum(1) < 0; t[bad] = t[bad][:, ::-1]
         C = col(v) if callable(col) else np.tile(hexc(col), (len(v), 1)); s.parts.append((v, N, C, np.full(len(v), mat), t)); occ and s.occ.append((f, lo - .3, hi + .3))
+    def loop(s, f, c, x, y, h, col, off=.004, n=64):  # 겉면을 한 바퀴 두르는 띠
+        z = unit(np.cross(x, y)); A = np.linspace(0, 2 * np.pi, n + 1); D = np.cos(A)[:, None] * x + np.sin(A)[:, None] * y; R = []
+        for k in np.linspace(-1, 1, 5):
+            o = c + z * h * k; lo, hi = np.zeros(n + 1), np.full(n + 1, .4)
+            for _ in range(22): m = (lo + hi) / 2; q = f(o + D * m[:, None]) < 0; lo = np.where(q, m, lo); hi = np.where(q, hi, m)
+            R.append(o + D * (lo + off - .003 * (abs(k) == 1) * 2)[:, None])
+        k = len(s.parts); s.grid(np.array(R), hexc(col), 0, True); v, N, C, m, t = s.parts[k]; flip = ((v - c) * N).sum() < 0; s.parts[k] = (v, -N if flip else N, C, m, t)
     def grid(s, P, C, mat, close=False):  # P: (행, 열, 3)
         h, w = P.shape[:2]; du = np.gradient(P, axis=1); dv = np.gradient(P, axis=0)
         if close: du = np.roll(P, -1, 1) - np.roll(P, 1, 1); du[:, 0] = P[:, 1] - P[:, -2]; du[:, -1] = du[:, 0]
@@ -72,6 +83,8 @@ class Model:
                 k = ((q > lo) & (q < hi)).all(1)
                 if k.any(): m[k] = np.minimum(m[k], f(q[k]))
             ao -= w * np.clip(1 - m / d, 0, 1) * (M != 2)
+        E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); W = coo_matrix((np.ones(len(E)), (E[:, 0], E[:, 1])), shape=(len(v),) * 2).tocsr(); W = W + W.T; dg = np.asarray(W.sum(1)).ravel() + 1e-9
+        for _ in range(5): ao = .4 * ao + .6 * (W @ ao) / dg  # 그늘을 부드럽게
         return v, N, C, M, T, np.clip(ao, .22, 1)
 
 # ── 사람
@@ -82,45 +95,52 @@ def person(m, feet, toes, hip, chest, up, face, look, hands, knees, elbows, helm
     """hip·chest: 골반과 어깨 가운데, face: 가슴이 보는 쪽, look: 얼굴이 보는 쪽. feet/hands 는 [왼쪽, 오른쪽]"""
     spine = unit(chest - hip); F = frame(face, spine); f, l, z = F; Hf = frame(unit(face * .7 + unit(look) * .3), spine)
     sh = [chest + l * .175 - z * .015, chest - l * .175 - z * .015]; hj = [hip + Hf[1] * .088 - z * .04, hip - Hf[1] * .088 - z * .04]; mid = hip * .55 + chest * .45
-    torso = [ell(chest - z * .15 + f * .012, F, (.115, .168, .19)), ell(chest - z * .065 + f * .01, F, (.10, .185, .09)), ell(mid - f * .004, F, (.096, .132, .16)), ell(hip + Hf[2] * .01, Hf, (.102, .15, .108)), ell(hip - Hf[0] * .038 - z * .05 + Hf[1] * .062, Hf, (.067, .07, .08)), ell(hip - Hf[0] * .038 - z * .05 - Hf[1] * .062, Hf, (.067, .07, .08)), cone(sh[0] + z * .012, chest + z * .07, .055, .06), cone(sh[1] + z * .012, chest + z * .07, .055, .06)]
+    torso = [ell(chest - z * .15 + f * .012, F, (.115, .168, .19)), ell(chest - z * .065 + f * .01, F, (.10, .185, .09)), ell(mid - f * .004, F, (.096, .132, .16)), ell(hip + Hf[2] * .01, Hf, (.094, .148, .11)), ell(hip - Hf[0] * .022 - z * .055 + Hf[1] * .06, Hf, (.066, .07, .088)), ell(hip - Hf[0] * .022 - z * .055 - Hf[1] * .06, Hf, (.066, .07, .088)), cone(sh[0] + z * .012, chest + z * .07, .055, .06), cone(sh[1] + z * .012, chest + z * .07, .055, .06)]
     body, boots, skin = [blend(torso, .07)], [], []
     for i in (0, 1):
         ank = feet[i] + V(0, 0, .085); k = bend(hj[i], ank, .43, .43, knees[i]); fw = unit(k - hj[i]); back = unit(hj[i] + ank - 2 * k + 1e-4); t = unit(toes[i])
-        body += [blend([cone(hj[i], k, .088, .056), cone(hj[i] + fw * .1 - back * .015, k - fw * .1, .076, .05), ell(k, np.eye(3), (.056, .056, .056)), cone(k, ank, .052, .036), ell(k * .68 + ank * .32 + back * .018, frame(back, unit(k - ank)), (.052, .05, .115))], .04)]
+        body += [blend([cone(hj[i], k, .079, .056), cone(hj[i] + fw * .1 - back * .015, k - fw * .1, .076, .05), ell(k, np.eye(3), (.056, .056, .056)), cone(k, ank, .052, .036), ell(k * .68 + ank * .32 + back * .018, frame(back, unit(k - ank)), (.052, .05, .115))], .04)]
         FR = frame(t, V(0, 0, 1)); boots.append(cut(blend([cone(ank + V(0, 0, .05), ank - V(0, 0, .02), .043, .042), ell(feet[i] - t * .045 + V(0, 0, .035), FR, (.045, .036, .038)), ell(feet[i] + t * .07 + V(0, 0, .03), FR, (.10, .044, .032)), cone(ank, feet[i] + t * .1 + V(0, 0, .025), .038, .026)], .04), (feet[i] + V(0, 0, .002), V(0, 0, -1))))
-        w = hands[i]; e = bend(sh[i], w, .29, .255, elbows[i]); u = unit(w - e); body += [blend([ell(sh[i] + l * (.012 if i == 0 else -.012), F, (.066, .062, .066)), cone(sh[i], e, .052, .04), ell((sh[i] * .55 + e * .45) + f * .01, np.eye(3), (.049, .049, .049)), cone(e, w - u * .035, .042, .029)], .03)]
-        g = grip[i] if grip else None; hb = [ell(w, frame(u, V(0, 0, 1) if abs(u[2]) < .9 else V(1, 0, 0)), (.05, .04, .03)), cone(w - u * .05, w, .027, .03)]
-        if g is not None:
-            g = unit(g); n = unit(np.cross(u, g))
-            for q in range(4): c = w + g * (q - 1.5) * .019 + u * .03; hb += [cone(c + n * .024, c + u * .018, .0105, .0105), cone(c + u * .018, c - n * .024, .0105, .0095)]
-            hb.append(cone(w - n * .02 + g * .03, w - n * .03 + g * .012 + u * .03, .012, .01))
-        else:
-            n = unit(np.cross(u, l if abs(u @ l) < .9 else z))
-            for q in range(4): hb.append(cone(w + u * .03 + n * (q - 1.5) * .017, w + u * (.095 - .006 * abs(q - 1.3)) + n * (q - 1.5) * .021, .0098, .0075))
-            hb.append(cone(w + n * .025, w + n * .062 + u * .045, .011, .009))
-        skin.append(blend(hb, .018))
-    suit = blend([body[0], body[1], body[3]], .05); suit = blend([suit, blend([body[2], body[4]], 5e-3)], .035); allp = np.array([*feet, *hands, hip, chest]); lo, hi = allp.min(0) - .3, allp.max(0) + .3
-    m.sdf(suit, lo, hi, SUIT, 0, .012, 7000)
-    for i in (0, 1): w = hands[i]; e = bend(sh[i], w, .29, .255, elbows[i]); u = unit(e - sh[i]); m.sdf(scut(grow(cone(sh[i], e, .052, .04), .005), .006, (sh[i] + u * .135, -u), (sh[i] + u * .185, u)), np.minimum(sh[i], e) - .08, np.maximum(sh[i], e) + .08, SUIT2, 0, .006, 420, False)
+        w = hands[i]; e = bend(sh[i], w, .29, .255, elbows[i]); u = unit(w - e); body += [blend([ell(sh[i] + l * (.012 if i == 0 else -.012), F, (.061, .058, .063)), cone(sh[i], e, .058, .047), ell((sh[i] * .55 + e * .45) + f * .01, np.eye(3), (.056, .055, .055)), cone(e, e * .3 + w * .7, .048, .037), cone(e, w - u * .075, .044, .0325)], .03)]
+        g = grip[i] if grip else None
+        if g is not None:  # 봉을 감아쥔 손: 손등은 위, 손가락 네 개가 앞으로 넘어가 아래로 감기고 엄지는 밑에서 받친다
+            g = unit(g); a = unit(u - (u @ g) * g); n = unit(np.cross(a, g)); ref = V(0, 0, 1) if abs(g[2]) < .7 else unit(w - chest); n = n if n @ ref > 0 else -n; at = lambda x, y, k: w + a * x + g * y + n * k
+            palm = blend([ell(at(-.034, 0, .020), np.array([a, g, n]), (.046, .043, .019)), cone(at(-.008, -.031, .029), at(-.008, .031, .029), .0125, .0125), cone(w - u * .115, at(-.05, 0, .014), .027, .025)], .022); fin = []
+            for q in range(4):
+                y = (q - 1.5) * .0208; L = (1, 1.06, 1.03, .9)[q]; P = [at(-.006, y, .030), at(.027 * L, y, .022), at(.033 * L, y, -.010), at(.010, y, -.030)]; fin.append(blend([cone(P[0], P[1], .0112, .0102), cone(P[1], P[2], .0102, .0095), cone(P[2], P[3], .0095, .0085)], .004))
+            tb = blend([cone(at(-.05, -.034, .006), at(-.026, -.038, -.014), .0145, .012), cone(at(-.026, -.038, -.014), at(.004, -.022, -.032), .0118, .0092)], .006); hb = [blend([palm, tb], .012), *fin]
+            skin.append(blend([hb[0], lambda p, F=fin: np.min([f(p) for f in F], 0)], .007)); continue
+        n = unit(np.cross(u, l if abs(u @ l) < .9 else z)); m_ = unit(np.cross(n, u)); hb = [blend([ell(w + u * .01, np.array([u, n, m_]), (.05, .041, .017)), cone(w - u * .09, w - u * .03, .026, .024)], .02)]
+        for q in range(4): y = (q - 1.5) * .0195; L = (.9, 1.03, 1.06, .96)[q]; k0 = w + u * .045 + n * y; k1 = k0 + u * .036 * L + n * y * .12 - m_ * .006; hb.append(blend([cone(k0, k1, .0105, .0095), cone(k1, k1 + u * .032 * L - m_ * .013, .0095, .0078)], .004))
+        hb.append(cone(w - u * .012 + n * .036, w + u * .03 + n * .062, .0135, .0095))
+        skin.append(blend(hb, .010))
+    suit = blend([body[0], body[1], body[3]], .09); suit = blend([suit, blend([body[2], body[4]], 5e-3)], .07); allp = np.array([*feet, *hands, hip, chest]); lo, hi = allp.min(0) - .3, allp.max(0) + .3
+    m.sdf(suit, lo, hi, SUIT, 0, .012, 13000)
+    for i in (0, 1): w = hands[i]; e = bend(sh[i], w, .29, .255, elbows[i]); u = unit(e - sh[i]); x = unit(np.cross(u, f + .01)); m.loop(cone(sh[i], e, .058, .047), sh[i] + u * .17, x, np.cross(u, x), .017, SUIT2, .008, 40)
     for i, b in enumerate(boots): m.sdf(b, feet[i] - .2, feet[i] + .22, SKIN if barefoot else BOOT, 0, .008, 700)
-    for i, h in enumerate(skin): m.sdf(h, hands[i] - .14, hands[i] + .14, SKIN, 0, .005, 900)
+    for i, h in enumerate(skin): m.sdf(h, hands[i] - .14, hands[i] + .14, SKIN, 0, .004, 2600)
     if vest:
         vt = blend([*torso[:3], torso[6], torso[7]], .07); planes = [(hip + z * .10, -z), (chest + z * .045, z), (chest + l * .15, unit(l + z * .25)), (chest - l * .15, unit(-l + z * .25))]
-        lo2, hi2 = np.minimum(hip, chest) - .3, np.maximum(hip, chest) + .3; m.sdf(scut(grow(vt, .019), .022, *planes), lo2, hi2, VEST, 0, .009, 3000)
-        m.sdf(scut(grow(vt, .026), .006, (chest - z * .235, -z), (chest - z * .19, z)), lo2, hi2, VEST2, 0, .007, 1100, False); m.sdf(scut(grow(vt, .026), .005, (chest + l * .008, l), (chest - l * .008, -l), (chest, -f), planes[0], (chest + z * .0, z)), lo2, hi2, SUIT, 0, .005, 500, False)
+        lo2, hi2 = np.minimum(hip, chest) - .3, np.maximum(hip, chest) + .3; m.sdf(scut(grow(vt, .019), .022, *planes), lo2, hi2, VEST, 0, .008, 7000)
+        m.loop(grow(vt, .019), chest - z * .215, f, l, .017, VEST2, .0045); zf = chest - z * .215; fr = [chest - z * k for k in np.linspace(.03, .33, 16)]; R = []
+        for c in fr:
+            a, b = 0, .4
+            for _ in range(22): q = (a + b) / 2; a, b = (q, b) if grow(vt, .019)((c + f * q)[None])[0] < 0 else (a, q)
+            R.append(c + f * (a + .001))
+        m.tube(R, .0055, SUIT, 0, 8)
     # 머리
     neck = chest + z * .075; hc = chest + unit(z * .8 + up * .35) * .245 + unit(look) * .03; H = frame(look, unit(unit(up) * .8 + z * .35)); a, b, c = H; at = lambda x, y, k: hc + a * x + b * y + c * k
     head = blend([ell(at(-.008, 0, .03), H, (.096, .076, .092)), ell(at(.022, 0, -.035), H, (.066, .058, .078)), ell(at(.05, 0, -.082), H, (.03, .032, .026)), ell(at(.045, .034, -.022), H, (.03, .026, .026)), ell(at(.045, -.034, -.022), H, (.03, .026, .026))], .035)
     face_ = blend([head, cone(at(.083, 0, .012), at(.102, 0, -.022), .0085, .013), ell(at(-.004, .078, -.012), H, (.019, .009, .03)), ell(at(-.004, -.078, -.012), H, (.019, .009, .03)), cone(at(.072, .017, -.056), at(.072, -.017, -.056), .0085, .0085)], .014)
     fs2 = blend([face_, cone(neck - z * .03, hc - c * .05 - a * .015, .054, .05)], .03)
-    def skincol(p): q = (p - hc) @ H.T; C = np.tile(hexc(SKIN), (len(p), 1)); C[(np.abs(q[:, 2] + .057) < .0075) & (np.abs(q[:, 1]) < .024) & (q[:, 0] > .05)] = hexc('#a8574c'); C[(q[:, 2] > .0) & (q[:, 0] < .035) & (np.abs(q[:, 1]) < .074)] = hexc(HAIR); return C
-    m.sdf(fs2, hc - .24, hc + .2, skincol, 0, .006, 4200)
+    def skincol(p): q = (p - hc) @ H.T; C = np.tile(hexc(SKIN), (len(p), 1)); C[(np.abs(q[:, 2] + .057) < .0075) & (np.abs(q[:, 1]) < .024) & (q[:, 0] > .05)] = hexc('#bd7862'); C[(q[:, 2] > .0) & (q[:, 0] < .035) & (np.abs(q[:, 1]) < .074)] = hexc(HAIR); return C
+    m.sdf(fs2, hc - .24, hc + .2, skincol, 0, .006, 5200)
     eye = lambda y: ell(at(.072, y, .014), np.array([unit(a + b * np.sign(y) * .45), unit(b - a * np.sign(y) * .45), c]), (.02, .034, .023))
     m.sdf(blend([eye(.034), eye(-.034), cone(at(.096, .01, .018), at(.096, -.01, .018), .006, .006), cone(at(.06, .066, .016), at(-.03, .08, .012), .0055, .005), cone(at(.06, -.066, .016), at(-.03, -.08, .012), .0055, .005)], .008), hc - .15, hc + .15, GLASS, 1, .005, 1500)
     if helmet:
         sh_ = ell(at(-.012, 0, .038), H, (.122, .098, .108)); ear = lambda s: ell(at(-.008, s * .084, -.012), H, (.038, .017, .05))
         hl = scut(sh_, .01, (at(0, 0, .036), unit(a * .45 - c))); brim = cut(ell(at(.06, 0, .05), H, (.088, .078, .013)), (at(.05, 0, 0), -a)); strip = scut(grow(hl, .0065), .004, (at(0, .019, 0), b), (at(0, -.019, 0), -b))
-        m.sdf(hl, hc - .2, hc + .22, HELM, 1, .006, 1800); m.sdf(brim, hc - .2, hc + .22, SUIT, 1, .006, 500); m.sdf(strip, hc - .2, hc + .22, VEST, 1, .005, 800, False); m.sdf(blend([ear(1), ear(-1)], .01), hc - .2, hc + .22, SUIT, 1, .006, 600)
+        m.sdf(hl, hc - .2, hc + .22, HELM, 1, .005, 3600); m.sdf(brim, hc - .2, hc + .22, SUIT, 1, .006, 500); m.sdf(strip, hc - .2, hc + .22, VEST, 1, .004, 2200, False); m.sdf(blend([ear(1), ear(-1)], .01), hc - .2, hc + .22, SUIT, 1, .006, 600)
     else:
         rng = np.random.default_rng(3); tuft = [cone(at(x, y, k), at(x - .035 - .02 * abs(y) / .07, y * 1.16, k - .012), .024, .012) for x, y, k in [(r[0] * .07 - .01, r[1] * .07, .085 + .03 * (1 - r[1] ** 2 - r[0] ** 2 * .5)) for r in rng.uniform(-1, 1, (26, 2))]]
         m.sdf(blend([cut(ell(at(-.014, 0, .036), H, (.11, .086, .098)), (at(.03, 0, .045), unit(a * .9 - c * .6)), (at(-.02, 0, -.045), -c)), *tuft], .02), hc - .2, hc + .22, HAIR, 0, .006, 2800)
@@ -187,7 +207,7 @@ def wing(m, c, strut, span, hs=1.62, chord=1.35):
     q = np.linspace(-1, 1, 41); m.tube([le(t) - n * .03 for t in q], .088 * (1 - .62 * abs(q) ** 2.4), '#ff7a2f', 0, 14)
     s0 = c - n * .05; st = [s0 + strut * (x * chord * .98) - n * (.05 * np.sin(np.pi * x)) for x in np.linspace(0, 1, 16)]; m.tube(st, np.interp(np.linspace(0, 1, 16), [0, .1, .7, 1], [.07, .066, .055, .025]), '#14324a', 0, 12); st = np.array(st); G = []
     for a, b in ((.20, .40), (.50, .72)):
-        pa, pb = along(st, a * chord), along(st, b * chord); m.tube([pa - n * .05, pa - n * .125, pb - n * .125, pb - n * .05], .0165, '#0e1a24', 0, 8); G.append((pa + pb) / 2 - n * .13)
+        pa, pb = along(st, a * chord), along(st, b * chord); m.tube([pa - n * .05, pa - n * .125, pb - n * .125, pb - n * .05], .0165, '#0e1a24', 0, 8); G.append((pa + pb) / 2 - n * .125)
     return G, strut
 def wingfoil():
     m = Model(); z = .74; board(m, -.82, .84, .62, .12, z, .07, nose=2.4, tail=.72, wide=.5); foil(m, -.42, z - .1, .92, .98)
