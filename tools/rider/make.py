@@ -94,6 +94,9 @@ def bend(a, b, l1, l2, hint):  # 두 마디 팔다리의 가운데 마디 자리
 def person(m, feet, toes, hip, chest, up, face, look, hands, knees, elbows, helmet=True, vest=True, barefoot=False, grip=None):
     """hip·chest: 골반과 어깨 가운데, face: 가슴이 보는 쪽, look: 얼굴이 보는 쪽. feet/hands 는 [왼쪽, 오른쪽]"""
     spine = unit(chest - hip); F = frame(face, spine); f, l, z = F; Hf = frame(unit(face * .7 + unit(look) * .3), spine)
+    # 왼손은 왼쪽 것을, 왼발은 왼쪽 자리를 쓰게 한다 (팔다리가 꼬이지 않게)
+    if (hands[0] - hands[1]) @ l < 0: hands, elbows, grip = hands[::-1], elbows[::-1], grip and grip[::-1]
+    if (feet[0] - feet[1]) @ Hf[1] < 0: feet, toes, knees = feet[::-1], toes[::-1], knees[::-1]
     sh = [chest + l * .175 - z * .015, chest - l * .175 - z * .015]; hj = [hip + Hf[1] * .088 - z * .04, hip - Hf[1] * .088 - z * .04]; mid = hip * .55 + chest * .45
     torso = [ell(chest - z * .15 + f * .012, F, (.115, .168, .19)), ell(chest - z * .065 + f * .01, F, (.10, .185, .09)), ell(mid - f * .004, F, (.096, .132, .16)), ell(hip + Hf[2] * .01, Hf, (.094, .148, .11)), ell(hip - Hf[0] * .022 - z * .055 + Hf[1] * .06, Hf, (.066, .07, .088)), ell(hip - Hf[0] * .022 - z * .055 - Hf[1] * .06, Hf, (.066, .07, .088)), cone(sh[0] + z * .012, chest + z * .07, .055, .06), cone(sh[1] + z * .012, chest + z * .07, .055, .06)]
     body, boots, skin = [blend(torso, .07)], [], []
