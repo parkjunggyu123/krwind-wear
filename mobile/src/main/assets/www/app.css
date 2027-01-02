@@ -141,8 +141,9 @@ textarea.t:focus,input.t:focus{outline:0;border-color:var(--teal)}
 .wg th.s{position:sticky;left:0;z-index:2;width:50px;min-width:50px;padding:0 0 0 10px;text-align:left;background:#fff;border-right:1px solid #cfd8e1;border-bottom:1px solid #e9eef3;white-space:nowrap}
 .wg .dh{height:26px;text-align:left;background:#eef1f5;color:var(--navy);font-size:13px;font-weight:900;border-right:0}.wg .dh span{position:sticky;left:58px;padding:0 6px;white-space:nowrap}
 .wg .ds{border-left:2px solid #8fa1b0}.wg th.now{background:#dd362c!important;color:#fff}
-.wg .mh td{width:auto;height:34px;text-align:left;background:#f1f4f8;border-right:0}
-.wg .mh button{position:sticky;left:0;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 10px;font-size:14px;color:var(--navy)}.wg .mh span{font-size:12px;font-weight:500;color:var(--gray)}
+.wxt{display:flex;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.16);font-size:12.500px;line-height:1.45;color:#c4d6e2}.wxt b{font-size:15px;color:#fff}.wxt button{display:flex;align-items:center;gap:5px;min-height:40px;padding:0 13px;border-radius:99px;background:rgba(255,255,255,.15);color:#fff;font-size:13px;font-weight:800;white-space:nowrap}.wxt svg{width:16px;height:16px}.wxt .run svg{animation:wxr 1s linear infinite}@keyframes wxr{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.wxt .run svg{animation:none}}
+.wg .mh td{width:auto;height:50px;text-align:left;background:#f1f4f8;border-right:0}
+.wg .mh button{position:sticky;left:0;display:inline-grid;grid-template-columns:auto auto 1fr;align-items:center;gap:0 6px;height:50px;align-content:center;text-align:left;padding:0 12px 0 10px;font-size:14px;color:var(--navy)}.wg .mh span{font-size:12px;font-weight:500;color:var(--gray)}.wg .mh em{grid-column:2/4;font-style:normal;font-size:12px;font-weight:700;color:var(--teal2);white-space:nowrap}
 .basep{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:40px;padding:0 13px 0 10px;border-radius:20px;background:#dff4f3;color:#075e61;font-size:13.5px;font-weight:800}.basep svg{flex:none}
 #sheet>div>*{flex-shrink:0}
 .chip.sm.w{background:#fff}.chip.sm.w.on{background:var(--teal2)}
