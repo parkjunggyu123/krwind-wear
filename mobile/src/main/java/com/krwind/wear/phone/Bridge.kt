@@ -18,6 +18,7 @@ import com.krwind.wear.net.Water
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -156,7 +157,8 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "googleNo" -> Cloud.googleCancel()
         // 프로필 꾸미기 · 신고. 화면이 부를 수 있는 것만
         "look" -> if (o.getString("fn") in LOOK) Cloud.look(a, o.getString("fn"), o.optJSONObject("body") ?: JSONObject()) else null
-        "pickPhoto" -> a.pickPhoto()
+        "pickPhoto" -> a.pickPhoto(o.optBoolean("long"))
+        "noticePic" -> noticePic(o.getString("id"), o.optBoolean("small"), o.optBoolean("own"))
         "logout" -> result(Cloud.logout(a, o.optBoolean("force")))
         "refresh" -> {
             val p = Cloud.profile(a)
@@ -187,7 +189,7 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         "watchTest" -> BuildConfig.DEBUG && WatchInbox.save(a, o.getString("id"), o.getString("summary"), o.getString("gpx").toByteArray(), o.optString("cid"))
         "watchTell" -> if (BuildConfig.DEBUG) { MainActivity.front = false; Alerts.watchSaved(a, SessionStorage.loadIndex(a).filter { WatchInbox.isWatch(it.id) }.take(1)) } else false
         // 가상 폰 시험용: 앱 폴더에 넣어 둔 사진을 고른 것처럼 줄여 본다
-        "photoTest" -> if (BuildConfig.DEBUG) a.readPhoto(android.net.Uri.fromFile(java.io.File(a.filesDir, "t.jpg"))) else null
+        "photoTest" -> if (BuildConfig.DEBUG) a.readPhoto(android.net.Uri.fromFile(java.io.File(a.filesDir, "t.jpg")), o.optBoolean("long")) else null
         // 알림 (Alerts 참고)
         "alerts" -> Alerts.state(a)
         "alertsSave" -> {
@@ -262,9 +264,32 @@ class Bridge(private val a: MainActivity, private val scope: CoroutineScope) {
         return JSONObject().put("fields", out)
     }
 
+    /** 공지 그림 한 장(base64). 한 번 받은 그림은 폰에 두고 다시 받지 않는다. 그림을 바꾸면 번호가 달라진다 */
+    private suspend fun noticePic(id: String, small: Boolean, own: Boolean): String? = withContext(Dispatchers.IO) {
+        if (!Regex("[0-9a-f-]{36}").matches(id)) return@withContext null
+        val dir = java.io.File(a.cacheDir, "notice").apply { mkdirs() }
+        val f = java.io.File(dir, if (small) "$id.s" else id)
+        try {
+            if (f.length() > 0) return@withContext f.readText()
+        } catch (_: Exception) {
+        }
+        val b = JSONObject().put("p_id", id).put("p_small", small)
+        val t = (if (own) Cloud.look(a, "notice_pic", b).opt("data") else Cloud.open("notice_pic", b)?.let { org.json.JSONTokener(it).nextValue() }) as? String ?: return@withContext null
+        try {
+            val tmp = java.io.File(dir, f.name + ".tmp")
+            tmp.writeText(t)
+            tmp.renameTo(f)
+            // 오래된 것부터 지워 20MB 를 넘지 않게
+            var sum = 0L
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.forEach { sum += it.length(); if (sum > 20_000_000) it.delete() }
+        } catch (_: Exception) {
+        }
+        t
+    }
+
     private companion object {
-        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "avatars", "photos_get", "rider_profile", "notices", "club_card")
+        val OPEN = setOf("live_now", "ranking", "club_ranking", "places_extra", "sub_clubs", "faces", "avatars", "photos_get", "rider_profile", "notices", "notice_pics", "club_card")
         val LOOK = setOf("my_look", "save_look", "save_avatar", "save_photo", "photos_get", "report_look", "my_club", "ask_chief", "drop_chief", "save_club", "save_emblem", "report_club",
-            "admin_home", "admin_chief", "admin_club", "admin_notices", "admin_notice_save", "admin_notice_delete")
+            "admin_home", "admin_chief", "admin_club", "admin_notices", "admin_notice_save", "admin_notice_delete", "admin_pic_add")
     }
 }

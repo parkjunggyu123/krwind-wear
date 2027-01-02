@@ -312,6 +312,9 @@ object Cloud {
         "bad_band" in t -> "밴드 주소를 다시 봐 주세요"
         "not_admin" in t -> "운영자만 할 수 있어요"
         "bad_notice" in t -> "제목은 40자, 내용은 2,000자까지예요"
+        "pics_full" in t -> "공지 그림 자리가 다 찼어요. 옛 글의 그림을 지워 주세요"
+        "many_pics" in t -> "그림은 4장까지예요"
+        "lost_pic" in t -> "그림을 다시 골라 주세요"
         "bad_photo" in t || "big_photo" in t -> "이 사진은 쓸 수 없어요. 다른 사진으로 해 주세요"
         else -> "잠시 뒤 다시 해 주세요"
     }

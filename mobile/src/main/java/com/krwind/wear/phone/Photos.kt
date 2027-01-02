@@ -20,6 +20,13 @@ object Photos {
         return if (k >= 1f) b else Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
     }
 
+    /** 공지 그림: 길쭉한 안내 그림도 글자가 읽히게 너비를 기준으로 줄인다 */
+    fun wide(cr: ContentResolver, uri: Uri, maxW: Int, maxH: Int): Bitmap {
+        val b = small(cr, uri, maxH)
+        val k = minOf(maxW.toFloat() / b.width, maxH.toFloat() / b.height)
+        return if (k >= 1f) b else Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+    }
+
     /** 큰 사진을 통째로 메모리에 올리지 않도록 처음부터 줄여 읽는다 */
     fun sample(w: Int, h: Int, max: Int): Int {
         var s = 1

@@ -126,18 +126,19 @@ class MainActivity : ComponentActivity() {
     private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { picking?.complete(it) }
 
     /** 프로필 사진 고르기. 작게 줄이고 새로 그린 그림만 화면에 준다. 원본과 숨은 정보(찍은 위치)는 넘기지 않는다 */
-    suspend fun pickPhoto(): JSONObject {
+    suspend fun pickPhoto(long: Boolean = false): JSONObject {
         picking?.complete(null)
         val d = CompletableDeferred<Uri?>()
         picking = d
         withContext(Dispatchers.Main) { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        return readPhoto(d.await() ?: return JSONObject())
+        return readPhoto(d.await() ?: return JSONObject(), long)
     }
 
-    fun readPhoto(uri: Uri): JSONObject {
+    /** [long] = 공지 그림. 너비 1080 까지, 길이는 4000 까지 */
+    fun readPhoto(uri: Uri, long: Boolean = false): JSONObject {
         return try {
             val bytes = java.io.ByteArrayOutputStream()
-            Photos.small(contentResolver, uri, 1280).compress(Bitmap.CompressFormat.JPEG, 88, bytes)
+            (if (long) Photos.wide(contentResolver, uri, 1080, 4000) else Photos.small(contentResolver, uri, 1280)).compress(Bitmap.CompressFormat.JPEG, if (long) 94 else 88, bytes)
             JSONObject().put("img", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
         } catch (e: Throwable) {
             android.util.Log.w("WindLog", "photo: $e")
