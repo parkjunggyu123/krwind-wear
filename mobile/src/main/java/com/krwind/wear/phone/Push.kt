@@ -23,7 +23,7 @@ class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) = Push.later(applicationContext)
     override fun onMessageReceived(m: RemoteMessage) {
         // 로그아웃한 폰에 늦게 온 것은 띄우지 않는다
-        if (CloudPrefs(applicationContext).refreshToken.isNotEmpty()) Alerts.push(applicationContext, m.data)
+        if (Push.ON && CloudPrefs(applicationContext).refreshToken.isNotEmpty()) Alerts.push(applicationContext, m.data)
     }
 }
 
@@ -34,6 +34,8 @@ class PushService : FirebaseMessagingService() {
 object Push {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
+    /** 정식 출시 때 true 로 바꾼다. 테스터 기간에는 알림 주소를 만들지도 보내지도 않는다 (alerts.js 의 CLUB_PUSH 와 함께) */
+    const val ON = false
     private const val WEEK = 7 * 24 * 3600_000L
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("windlog_push", Context.MODE_PRIVATE)
@@ -52,7 +54,7 @@ object Push {
             return@withLock "login"
         }
         val off = Alerts.PUSH.filter { !Alerts.on(c, it) }
-        if (!Alerts.allowed(c) || off.size == Alerts.PUSH.size) {
+        if (!ON || !Alerts.allowed(c) || off.size == Alerts.PUSH.size) {
             if (had.isNotEmpty() && write(c, "", off)) p.edit().clear().commit()
             return@withLock "off"
         }
