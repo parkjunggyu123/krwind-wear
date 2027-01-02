@@ -9,17 +9,17 @@ const Land = (() => {
   const rest = () => new Promise(r => setTimeout(r, 0));
   const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-  /* c: [위도, 경도] 가운데, P: 가운데를 0으로 한 미터 길. 바다 자료가 없거나 길이 땅 위(강·호수)면 null 을 돌려 바다만 그리게 한다 */
-  async function make(c, P, wind) {
+  /* c: [위도, 경도] 가운데, P: 가운데를 0으로 한 미터 길, day: 그날 전체 길. 바다 자료가 없거나 길이 땅 위(강·호수)면 null 을 돌려 바다만 그리게 한다 */
+  async function make(c, P, wind, day = []) {
     const { b, C } = book(), kx = 111320 * Math.cos(c[0] * Math.PI / 180), cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }), px = 2 * HALF / N, dy = HALF / 111320, dx = HALF / kx; let have = 0, all = 0;
     for (let i = Math.floor((c[0] - dy) / S); i * S < c[0] + dy; i++) for (let j = Math.floor((c[1] - dx) / S); j * S < c[1] + dx; j++) {
       all++; const q = C.get(i + ',' + j); if (!q) continue; have++; let [p, n] = q; const rd = () => { let v = 0, s = 0, x; do { x = b[p++]; v |= (x & 127) << s; s += 7; } while (x > 127); return v; }, zz = () => { const v = rd(); return v & 1 ? -(v + 1) / 2 : v / 2; };
       const X0 = (j * S - c[1]) * kx / px + N / 2, Y0 = N / 2 - (i * S - c[0]) * 111320 / px, fx = S / Q * kx / px, fy = S / Q * 111320 / px; g.beginPath(); while (n--) { let k = zz(), x = 0, y = 0, f = 1; while (k--) { x += zz(); y += zz(); g[f ? 'moveTo' : 'lineTo'](X0 + x * fx, Y0 - y * fy); f = 0; } g.closePath(); } g.fill('evenodd');
     }
     if (have < all * .5) return null;
-    let A = g.getImageData(0, 0, N, N).data, on = 0; const at = p => [N / 2 + p[0] / px, N / 2 - p[1] / px]; for (const p of P) { const [x, y] = at(p); if (A[(Math.floor(y) * N + Math.floor(x)) * 4 + 3] > 127) on++; } if (on > P.length * .25) return null;
+    let A = g.getImageData(0, 0, N, N).data, bad = 0; const at = p => [N / 2 + p[0] / px, N / 2 - p[1] / px]; for (const Q of [P, day]) { let on = 0; for (const p of Q) { const [x, y] = at(p); if (A[(Math.floor(y) * N + Math.floor(x)) * 4 + 3] > 127) on++; } if (on > Q.length * .25) bad = 1; } if (bad) return null;
     /* 해안선 오차로 길이 땅에 닿지 않게 길 둘레는 물로 비운다 */
-    g.globalCompositeOperation = 'destination-out'; g.lineWidth = 220 / px; g.lineCap = g.lineJoin = 'round'; g.beginPath(); P.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(p))); g.stroke(); A = g.getImageData(0, 0, N, N).data; cv.width = cv.height = 1; await rest();
+    g.globalCompositeOperation = 'destination-out'; g.lineWidth = 220 / px; g.lineCap = g.lineJoin = 'round'; for (const Q of [P, day]) { g.beginPath(); Q.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(p))); g.stroke(); } A = g.getImageData(0, 0, N, N).data; cv.width = cv.height = 1; await rest();
     /* 바닷가까지 거리(땅 +, 물 -) */
     const D = new Float32Array(N * N), L = new Uint8Array(N * N); let any = 0; for (let i = 0; i < N * N; i++) { L[i] = A[i * 4 + 3] > 127; any += L[i]; } if (!any) return null;
     for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) { const l = L[i]; D[i] = (x && L[i - 1] !== l) || (x < N - 1 && L[i + 1] !== l) || (y && L[i - N] !== l) || (y < N - 1 && L[i + N] !== l) ? Math.abs(A[i * 4 + 3] / 255 - .5) + .02 : 1e6; }
