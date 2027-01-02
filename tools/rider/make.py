@@ -224,9 +224,26 @@ def surf():
     for x, y in ((-.72, .15), (-.72, -.15), (-.86, 0)): m.tube([V(x, y, z - .07), V(x - .05, y, z - .13), V(x - .11, y, z - .18)], [.012, .01, .004], '#14212c')
     person(m, [V(-.52, .0, z), V(.28, .02, z)], [V(-.12, -1, 0), V(.5, -1, 0)], V(-.20, .20, z + .50), V(.06, -.02, z + .92), V(.1, -.1, 1), V(.5, -1, -.2), V(1, -.25, -.08), [V(-.42, .38, z + 1.12), V(.56, -.36, z + .84)], [V(-.1, -1, .5), V(.75, -.8, .5)], [V(-.3, .3, -1), V(.2, -.2, -1)], helmet=False, vest=False, barefoot=True); return m
 
+def kite():
+    """카이트보딩. 줄은 실제(20 m 남짓)보다 짧게 그려 사람과 카이트가 한 화면에 들어오게 한다"""
+    m = Model(); z = .12; board(m, -.70, .70, .42, .035, z, .05, nose=3.2, tail=.9, wide=.5); hip = V(-.02, .40, z + .66); chest = V(.03, .70, z + 1.11); B = V(.12, .24, z + 1.36); K0 = V(2.3, -3.5, 5.75); L = unit(K0 - B)
+    g = unit(V(1, -.12, 0) - (V(1, -.12, 0) @ L) * L); hf, hb = B + g * .14, B - g * .14; ff, fb = V(.27, -.02, z), V(-.27, -.02, z)
+    person(m, [fb, ff], [V(-.25, -1, 0), V(.35, -1, 0)], hip, chest, V(0, .05, 1), V(.15, -1, .25), V(1, -.45, .12), [hb, hf], [V(-.45, -1, .5), V(.45, -1, .5)], [V(-.7, .1, -1), V(.7, .1, -1)], grip=[g, g])
+    for q in (ff, fb): strap(m, q + V(.0, -.05, 0), V(1, 0, 0), z); m.tube([q + V(-.07, .09, .0), q + V(-.07, -.10, .004), q + V(.07, -.10, .004), q + V(.07, .09, .0)], .010, '#2b3a46', 0, 6)
+    for x in (-.60, .60): m.tube([V(x, .13, z - .03), V(x, .13, z - .085)], [.016, .006], '#14212c')
+    m.tube([B - g * .26, B - g * .22, B + g * .22, B + g * .26], [.022, .0155, .0155, .022], '#1b2a36'); hook = hip + unit(V(0, -1, .25)) * .15; cl = B + L * .55; m.tube([hook, B, cl], .0075, '#ff7a2f', 0, 7)
+    F = V(.72, 0, .70); F = unit(F - (F @ L) * L); S = unit(np.cross(L, F)); R = 1.55; arc = lambda t: K0 + S * (R * 1.12 * np.sin(1.22 * t)) - L * (R * (1 - np.cos(1.22 * t)) * .95); out = lambda t: unit(S * np.sin(1.22 * t) + L * np.cos(1.22 * t))
+    le = lambda t: arc(t) + F * (.42 - .50 * abs(t) ** 2.3); ch = lambda t: 1.12 * (1 - .62 * abs(t) ** 2.6); pt = lambda t, u: le(t) - F * (ch(t) * u) + out(t) * (ch(t) * .13 * np.sin(np.pi * u ** .7)) + L * 0
+    ts, us = np.linspace(-1, 1, 56), np.linspace(0, 1, 16); P = np.array([[pt(t, u) for u in us] for t in ts]); C = np.array([[(255 * u, 255 * (t + 1) / 2, 160) for u in us] for t in ts]); m.grid(P, hexc('#ffffff'), 2); v_, N, _, mm, t_ = m.parts[-1]; m.parts[-1] = (v_, N, C.reshape(-1, 3), mm, t_)
+    q = np.linspace(-1, 1, 44); m.tube([le(t) - out(t) * .03 for t in q], .078 * (1 - .55 * abs(q) ** 2.4), '#ff7a2f', 0, 12)
+    for t in (-.62, 0, .62): m.tube([pt(t, u) - out(t) * .03 for u in np.linspace(.02, .97, 12)], np.linspace(.048, .022, 12), '#14324a', 0, 10)
+    line = lambda a, b: m.tube([a, (a + b) / 2, b], .0065, '#e9eef2', 0, 5)
+    for s in (1, -1): br = cl + (le(s * .5) - cl) * .72; line(cl, br); [line(br, le(t * s) - out(t * s) * .05) for t in (.28, .78)]; line(B + g * (.25 * (s if (S @ g) > 0 else -s)), pt(s * .99, .92))
+    return m
+
 if __name__ == '__main__':
     out = {}; 
-    for k, f in dict(foil=lambda: windsurf(True), surf_w=lambda: windsurf(False), wing=wingfoil, sup=sup, surf=surf).items():
+    for k, f in dict(foil=lambda: windsurf(True), surf_w=lambda: windsurf(False), wing=wingfoil, sup=sup, surf=surf, kite=kite).items():
         v, N, C, M, T, ao = f().done(); n = len(v); assert n < 65536; A = np.zeros(n, dtype=[('p', '<i2', 4), ('n', 'i1', 3), ('a', 'u1'), ('c', 'u1', 3), ('m', 'u1')]); A['p'][:, :3] = np.round(v * 4000); A['n'] = np.round(N * 127); A['a'] = ao * 255; A['c'] = np.clip(np.round(C), 0, 255); A['m'] = M
         o = np.argsort(M[T].max(1) == 2, kind='stable'); T = T[o].astype('<u2'); solid = int((M[T].max(1) != 2).sum()); out[k] = (n, len(T), solid, base64.b64encode(A.tobytes()).decode(), base64.b64encode(T.tobytes()).decode()); print(k, n, '점', len(T), '면')
     p = os.path.join(os.path.dirname(__file__), '../../mobile/src/main/assets/www/riders.js'); open(p, 'w').write("'use strict';\n/* 타는 사람 3D 모델. tools/rider/make.py 가 만든 파일이라 직접 고치지 않는다 */\nconst RIDERS = {\n" + ',\n'.join(f"{k}: [{a},{b},{c},'{d}','{e}']" for k, (a, b, c, d, e) in out.items()) + '\n};\n'); print(os.path.getsize(p) // 1024, 'KB')
